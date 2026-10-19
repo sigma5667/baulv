@@ -114,6 +114,12 @@ class Settings(BaseSettings):
     # Setzen per Env-Var TEXTLAYER_AREAS_MODE.
     textlayer_areas_mode: str = "off"
 
+    # Modell für die Raum-Extraktion (Vision-Lesung Grundriss/Schnitt).
+    # Umschaltbar per Env-Var PLAN_EXTRACTION_MODEL, damit ein Modell-
+    # Vergleich ohne Code-Änderung läuft. Die BBox-Probe bleibt fest auf
+    # Haiku (``_BBOX_MODEL`` in ``plan_analysis/pipeline.py``).
+    plan_extraction_model: str = "claude-sonnet-4-6"
+
     # v24.4.2 — Coming-Soon-Gate vor der öffentlichen Marketing-
     # Oberfläche. Solange baulv.at in der geschlossenen Test-Phase
     # läuft, fragt das Frontend an dieser Stelle einen geteilten

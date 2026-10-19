@@ -1104,15 +1104,13 @@ async def _extract_rooms_from_image(
     image_b64 = base64.b64encode(image_bytes).decode("utf-8")
 
     # Wrap in wait_for so a stalled API call can't hang indefinitely.
-    # Keep this model string in lock-step with ``lv_generator/generator.py``
-    # and ``chat/assistant.py``. The previous pin
-    # (``claude-sonnet-4-20250514``) is an older, date-suffixed ID that
-    # Anthropic rotated out; requests against it came back 404/503 and
-    # surfaced to the UI as a generic analysis failure. ``claude-sonnet-4-6``
-    # is the current Sonnet generation.
+    # Model comes from ``settings.plan_extraction_model`` (Env-Var
+    # PLAN_EXTRACTION_MODEL, Default ``claude-sonnet-4-6``). Never use a
+    # date-suffixed ID: the old ``claude-sonnet-4-20250514`` pin was
+    # rotated out and surfaced to the UI as a generic analysis failure.
     message = await asyncio.wait_for(
         client.messages.create(
-            model="claude-sonnet-4-6",
+            model=settings.plan_extraction_model,
             max_tokens=_VISION_MAX_TOKENS,
             messages=[
                 {
@@ -2578,7 +2576,7 @@ async def _vision_call(
     image_b64 = base64.b64encode(image_bytes).decode("utf-8")
     message = await asyncio.wait_for(
         client.messages.create(
-            model="claude-sonnet-4-6",
+            model=settings.plan_extraction_model,
             max_tokens=_VISION_MAX_TOKENS,
             messages=[
                 {
