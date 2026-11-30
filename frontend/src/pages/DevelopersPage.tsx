@@ -21,6 +21,7 @@
  * and the visual contrast alone is enough for readability. If we
  * later add Prism or Shiki, this is the spot to upgrade.
  */
+import { NotPublicNotice } from "../components/NotPublicNotice";
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import {
@@ -193,6 +194,7 @@ Body:
 export function DevelopersPage() {
   return (
     <div className="min-h-screen bg-white">
+      <NotPublicNotice />
       <PublicNavbar />
 
       {/* Hero */}

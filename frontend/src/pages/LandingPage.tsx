@@ -851,7 +851,6 @@ export function LandingPage() {
           <span>© 2026 BauLV</span>
           <nav aria-label="Rechtliches und Links">
             <a href="/login">Anmelden</a>
-            <a href="/api-pricing">API für Entwickler</a>
             <a href="/impressum">Impressum</a>
             <a href="/datenschutz">Datenschutz</a>
             <a href="/agb">AGB</a>

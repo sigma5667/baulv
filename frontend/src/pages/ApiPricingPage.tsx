@@ -28,6 +28,7 @@
  *
  * Public route, no auth required. Mounted in App.tsx.
  */
+import { NotPublicNotice } from "../components/NotPublicNotice";
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import {
@@ -172,6 +173,7 @@ export function ApiPricingPage() {
 
   return (
     <div className="min-h-screen bg-white">
+      <NotPublicNotice />
       {/* Public navbar — matches LandingPage style. */}
       <nav className="sticky top-0 z-40 border-b bg-white/95 backdrop-blur">
         <div className="mx-auto flex h-16 max-w-6xl items-center justify-between px-6">

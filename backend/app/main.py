@@ -300,6 +300,10 @@ async def _audit_cleanup_loop() -> None:
                 raise
 
 
+# SPA-Seiten, die per Link erreichbar, aber nicht indexiert sein sollen.
+_NOINDEX_SPA_PATHS = frozenset({"developers", "api-pricing"})
+
+
 def create_app() -> FastAPI:
     # Audit 2026-11 — API-Doku (/docs, /redoc, /openapi.json) nur
     # außerhalb von Production. Live legte sie das komplette API-Schema
@@ -490,9 +494,14 @@ def create_app() -> FastAPI:
             # SPA fallback: always index.html, always no-cache. The
             # catch-all path matches empty string too, so ``/`` lands
             # here as well.
+            headers = dict(_INDEX_NOCACHE_HEADERS)
+            # Entwickler-API vorerst nicht öffentlich (2026-11-30): per
+            # Link erreichbar, aber nicht in Suchmaschinen.
+            if full_path.strip("/") in _NOINDEX_SPA_PATHS:
+                headers["X-Robots-Tag"] = "noindex, nofollow"
             return FileResponse(
                 str(STATIC_DIR / "index.html"),
-                headers=_INDEX_NOCACHE_HEADERS,
+                headers=headers,
             )
 
     return app
