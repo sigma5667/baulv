@@ -108,7 +108,8 @@ def _fake_pipeline(*, pages=2, delay=0.0, fail: Exception | None = None):
 @pytest.mark.asyncio
 async def test_job_completes_and_stores_result(factory):
     plan_id, user_id = await _seed(factory)
-    with patch.object(jobs, "analyze_plan", _fake_pipeline(pages=3)):
+    # delay: sonst ist der Job fertig, bevor "processing" geprüft wird.
+    with patch.object(jobs, "analyze_plan", _fake_pipeline(pages=3, delay=0.1)):
         job = await _start(factory, plan_id, user_id)
         assert job.status == "running"
         assert await _plan_status(factory, plan_id) == "processing"
