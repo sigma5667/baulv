@@ -57,12 +57,14 @@ from app.mcp.server import server
 logger = logging.getLogger(__name__)
 
 
-# Absolute path the SSE transport advertises to the client as the POST
-# target. Must match where we mount the inner messages app under the
-# main FastAPI tree (see ``main.py``: ``app.mount("/mcp", ...)``). If
-# you change the mount prefix, change this too — the client will POST
-# to whatever path the SSE handshake hands it.
-_MESSAGES_PATH = "/mcp/messages/"
+# Path of the messages endpoint RELATIVE to this sub-app. The MCP SDK
+# (``SseServerTransport``, mcp>=1.x) prefixes the ASGI ``root_path`` —
+# here "/mcp" from ``main.py``'s ``app.mount("/mcp", ...)`` — itself when
+# it advertises the POST target in the SSE ``endpoint`` event. Bis
+# 2026-11-30 stand hier "/mcp/messages/" → beworben wurde
+# "/mcp/mcp/messages/" (404 für jeden Standard-Client). Regressionstest:
+# tests/test_mcp/test_sse_transport_sdk.py (offizieller SDK-Client).
+_MESSAGES_PATH = "/messages/"
 
 
 # ---------------------------------------------------------------------------
