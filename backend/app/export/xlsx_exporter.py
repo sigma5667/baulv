@@ -11,7 +11,8 @@ from sqlalchemy.orm import selectinload
 
 from app.db.models.lv import Leistungsverzeichnis, Leistungsgruppe, Position
 from app.db.models.calculation import Berechnungsnachweis
-from app.db.models.project import Project
+from app.db.models.project import Project, Room
+from app.services.unit_label import room_display
 
 
 async def export_lv_xlsx(lv_id: UUID, db: AsyncSession) -> bytes:
@@ -37,7 +38,10 @@ async def export_lv_xlsx(lv_id: UUID, db: AsyncSession) -> bytes:
             selectinload(Leistungsverzeichnis.gruppen)
             .selectinload(Leistungsgruppe.positionen)
             .selectinload(Position.berechnungsnachweise)
-            .selectinload(Berechnungsnachweis.room),
+            .selectinload(Berechnungsnachweis.room)
+            # Einheit mitladen: Spalte "Raum" zeigt "TOP 5 · Bad" wie am
+            # Bildschirm (Room.unit_label liest nur geladene Beziehungen).
+            .selectinload(Room.unit),
             selectinload(Leistungsverzeichnis.project),
         )
     )
@@ -196,7 +200,10 @@ def _create_calculation_sheet(ws, lv: Leistungsverzeichnis):
             for nachweis in pos.berechnungsnachweise:
                 ws.cell(row=row, column=1, value=pos.positions_nummer)
                 room = nachweis.room
-                ws.cell(row=row, column=2, value=room.name if room else "")
+                ws.cell(
+                    row=row, column=2,
+                    value=room_display(room.name, room.unit_label) if room else "",
+                )
                 ws.cell(row=row, column=3, value=nachweis.formula_description)
                 ws.cell(row=row, column=4, value=nachweis.formula_expression)
                 ws.cell(row=row, column=5, value=float(nachweis.raw_quantity)).number_format = "#,##0.000"

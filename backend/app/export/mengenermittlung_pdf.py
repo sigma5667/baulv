@@ -63,6 +63,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
+from app.services.unit_label import room_display, unit_label
 from app.services.wall_calculator import OPENING_DEDUCTION_THRESHOLD_M2
 from app.db.models.plan import Plan
 from app.db.models.project import (
@@ -748,7 +749,12 @@ def _append_overview_table(
         volume = _volume(room)
         rows.append(
             [
-                _safe(room.name or "—"),
+                # "TOP 5 · Bad" wie am Bildschirm; Einheiten ohne echte
+                # Wohnungsbezeichnung ("Allgemein") → nur der Raumname.
+                _safe(
+                    room_display(room.name, unit_label(unit.name if unit else None))
+                    or "—"
+                ),
                 _safe(_floor_label(floor)),
                 _fmt(room.area_m2, 2),
                 _fmt(room.perimeter_m, 2),
