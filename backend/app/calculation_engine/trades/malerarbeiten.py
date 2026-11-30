@@ -7,22 +7,33 @@ rules. The rule references in this module are deliberately neutral —
 and ``rule_paragraph`` strings carry plain-language section labels.
 
 Key rules implemented:
-- Wall painting: perimeter × height, deductions for openings > 5.0 m² (on plaster/concrete)
+- Wall painting: EIN Rechenweg mit der Wandberechnung —
+  ``app.services.wall_calculator.calculate_wall_areas`` mit den
+  Grenzwerten aus ``app/services/abrechnungsregeln.py`` (Öffnungsabzug,
+  Höhenzuschlag, Treppenhaus, Standardhöhe; vorläufig – Entscheidung
+  Baumeister offen). "LV berechnen" und "Wandflächen übernehmen"
+  liefern damit dieselbe Menge.
 - Wall+ceiling combined: factor 1.2 when ceiling strip ≤ 1m
 - Ceiling painting: floor area
-- Staircase surcharge: factor 1.5
-- Height surcharge >3.20m: factor 1.12; >5.00m: factor 1.16
+- Staircase surcharge on ceilings: factor 1.5
 - Wet room preparation surcharge
 - Leibung (reveals): opening perimeter × depth
 - Multiple colors: factor 1.1 per additional color
 """
 
 from app.services.wall_scope import is_aussenflaeche
+from app.services import abrechnungsregeln as regeln
+from app.services.wall_calculator import (
+    OpeningInput,
+    calculate_wall_areas,
+    deduction_details,
+)
 from decimal import Decimal
 
 from app.calculation_engine.base_trade import TradeCalculator
 from app.calculation_engine.registry import TradeRegistry
 from app.calculation_engine.types import (
+    DeductionDetail,
     RoomWithOpenings,
     MeasurementLine,
     PositionQuantity,
@@ -39,12 +50,13 @@ class MalerarbeitenCalculator(TradeCalculator):
     onorm_reference = "Maler-Beschichtung"
 
     # Calculation constants for wall and ceiling painting.
-    DEDUCTION_THRESHOLD_PUTZ_M2 = Decimal("5.0")     # Openings on plaster/concrete: deduct >5.0 m²
-    DEDUCTION_THRESHOLD_HOLZ_M2 = Decimal("0.5")     # Openings on wood/metal: deduct >0.5 m²
-    STAIRCASE_FACTOR = Decimal("1.5")                  # Treppenhaus factor
+    # Öffnungsabzug, Höhenzuschlag, Treppenhaus-Faktor und Standardhöhe
+    # für WANDFLÄCHEN stehen ausschließlich in
+    # app/services/abrechnungsregeln.py (früher hier eigene Werte:
+    # Abzug ab 5,0 m², Holz/Metall 0,5 m², Höhe über 3,20/5,00 m —
+    # dort als Alternativen dokumentiert, siehe REGELN_OFFEN.md).
+    STAIRCASE_FACTOR = Decimal(str(regeln.TREPPENHAUS_FAKTOR))  # Treppenhaus (Decke)
     WALL_CEILING_COMBINED_FACTOR = Decimal("1.2")      # Wand+Deckenstreifen ≤1m
-    HEIGHT_FACTOR_320_500 = Decimal("1.12")            # Höhenzuschlag >3.20m bis 5.00m
-    HEIGHT_FACTOR_OVER_500 = Decimal("1.16")           # Höhenzuschlag >5.00m
     DEFAULT_REVEAL_DEPTH_M = Decimal("0.20")           # Standard Leibungstiefe
     MULTI_COLOR_FACTOR = Decimal("1.1")                # Factor per additional color
     MIN_AREA_CHARGE = Decimal("0.25")                  # Minimum charge area
@@ -116,58 +128,58 @@ class MalerarbeitenCalculator(TradeCalculator):
         return positions
 
     def _calc_wall(self, room: RoomWithOpenings) -> MeasurementLine | None:
-        gross_wall = self._wall_area(room)
+        """Wandfläche über denselben Rechner wie die Wandberechnung.
 
-        # Determine deduction threshold based on wall type
-        threshold = self.DEDUCTION_THRESHOLD_PUTZ_M2
-        if room.wall_type and room.wall_type.lower() in ("holz", "metall"):
-            threshold = self.DEDUCTION_THRESHOLD_HOLZ_M2
+        Menge, Faktor und Abzugs-Begründung kommen aus
+        ``calculate_wall_areas`` / ``deduction_details`` — dadurch ist
+        die Zeile identisch mit der aus "Wandflächen übernehmen".
+        """
+        openings = [
+            OpeningInput(
+                width_m=float(o.width_m or 0),
+                height_m=float(o.height_m or 0),
+                count=int(o.count or 1),
+            )
+            for o in room.openings
+        ]
+        result = calculate_wall_areas(
+            perimeter_m=float(room.perimeter_m),
+            height_m=float(room.height_m) if room.height_m else None,
+            is_staircase=bool(room.is_staircase),
+            deductions_enabled=bool(room.deductions_enabled),
+            openings=openings,
+        )
+        details = deduction_details(
+            openings,
+            deductions_enabled=bool(room.deductions_enabled),
+            labels=[o.opening_type for o in room.openings],
+        )
 
-        deduction_total, deduction_details = self._opening_deductions(room, threshold)
-
-        # Determine factors
-        factors: list[tuple[str, Decimal]] = []
-
-        # Staircase factor
-        if room.is_staircase:
-            factors.append(("Treppenhaus §4.3", self.STAIRCASE_FACTOR))
-
-        # Height surcharge
-        height_factor = self._height_factor(room.height_m)
-        if height_factor > Decimal("1.0"):
-            factors.append((f"Höhenzuschlag RH={room.height_m}m", height_factor))
-
-        combined_factor = Decimal("1.0")
-        for _, f in factors:
-            combined_factor *= f
-
-        net = (gross_wall - deduction_total) * combined_factor
-        net = max(net, Decimal("0"))
-
-        factor_desc = ""
-        if factors:
-            factor_desc = " × ".join(f"{name} ({f})" for name, f in factors)
-
-        formula_parts = [f"{room.perimeter_m} × {room.height_m}"]
-        if deduction_total > 0:
-            formula_parts.append(f"- {deduction_total}")
-        if combined_factor != Decimal("1.0"):
-            formula_parts.append(f"× {combined_factor}")
+        factor = Decimal(str(result.applied_factor))
+        height = room.height_m if room.height_m else Decimal(str(result.height_used_m))
+        formula_parts = [f"{room.perimeter_m} × {height}"]
+        description = "Umfang × Höhe"
+        if factor != Decimal("1"):
+            formula_parts.append(f"× {factor.normalize()}")
+            description += " × Faktor"
+        if result.deductions_total_m2 > 0:
+            formula_parts.append(f"- {result.deductions_total_m2}")
+            description += (
+                f" - Abzüge (ab {regeln.OEFFNUNGSABZUG_WAND_AB_M2:g} m²)".replace(".", ",")
+            )
 
         return MeasurementLine(
             room_id=str(room.id),
             room_name=room.name,
             description=f"Wandfläche {room.name} ({room.unit_name})",
-            formula_description=f"Umfang × Höhe"
-                + (f" - Abzüge (>{threshold}m²)" if deduction_total > 0 else "")
-                + (f" × {factor_desc}" if factor_desc else ""),
+            formula_description=description,
             formula_expression=" ".join(formula_parts),
-            raw_quantity=self._round(gross_wall),
-            onorm_factor=self._round(combined_factor, 4),
+            raw_quantity=self._round(Decimal(str(result.wall_area_gross_m2))),
+            onorm_factor=self._round(factor, 4),
             onorm_rule_ref="wandbeschichtung",
             onorm_paragraph="§3.2 Wandbeschichtung",
-            deductions=deduction_details,
-            net_quantity=self._round(net),
+            deductions=[DeductionDetail(**d) for d in details],
+            net_quantity=self._round(Decimal(str(result.wall_area_net_m2))),
             unit="m2",
         )
 
@@ -231,11 +243,3 @@ class MalerarbeitenCalculator(TradeCalculator):
             net_quantity=self._round(leibung),
             unit="m2",
         )
-
-    def _height_factor(self, height_m: Decimal) -> Decimal:
-        """Height surcharge factor — branchenüblich für Räume > 3,20 m."""
-        if height_m > Decimal("5.0"):
-            return self.HEIGHT_FACTOR_OVER_500
-        elif height_m > Decimal("3.2"):
-            return self.HEIGHT_FACTOR_320_500
-        return Decimal("1.0")

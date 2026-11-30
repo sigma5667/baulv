@@ -14,7 +14,11 @@ from app.db.session import get_db
 from app.db.models.lv import Leistungsverzeichnis, Leistungsgruppe, Position
 from app.db.models.project import Building, Floor, Room, Unit
 from app.db.models.calculation import Berechnungsnachweis
-from app.services.wall_calculator import OPENING_DEDUCTION_THRESHOLD_M2
+from app.services.wall_calculator import (
+    deduction_details,
+    deduction_rule_text,
+    openings_from_orm,
+)
 from app.services.wall_scope import counts_for_wall_sum
 from app.db.models.user import User
 from app.schemas.lv import LVCreate, LVUpdate, LVResponse, PositionUpdate, PositionResponse
@@ -603,12 +607,11 @@ def _is_wall_position(position: "Position") -> bool:
 # 1.100,625 m²). Jetzt ersetzt der Sync die Zeilen gleich mit — je Raum genau
 # der übernommene Wert — und die Menge ist exakt die Summe dieser Zeilen.
 # Die Abzugsregeln selbst bleiben, wie sie sind (Wandberechnung: einzelne
-# Öffnung ab 2,5 m² wird abgezogen); die Zeile benennt nur, welche gilt.
+# Öffnung ab dem Grenzwert in app/services/abrechnungsregeln.py wird
+# abgezogen); die Zeile benennt nur, welche gilt.
 
 _SYNC_RULE_WALL = "wandberechnung"
-_SYNC_PARAGRAPH_WALL = (
-    "BauLV-Regel Wandberechnung: einzelne Öffnungen ab 2,5 m² werden abgezogen"
-)
+_SYNC_PARAGRAPH_WALL = deduction_rule_text()
 _SYNC_RULE_CEILING = "deckenflaeche"
 
 
@@ -637,27 +640,16 @@ def _sync_wall_rows(rooms) -> list[dict]:
         if factor != Decimal("1"):
             expr += f" × {factor.normalize()}"
             desc += " × Faktor"
-        deductions = []
+        room_openings = getattr(r, "openings", None) or []
+        deductions = deduction_details(
+            openings_from_orm(room_openings),
+            deductions_enabled=bool(r.deductions_enabled),
+            labels=[o.opening_type for o in room_openings],
+        )
         deducted_total = Decimal("0")
-        for o in getattr(r, "openings", None) or []:
-            w, h, n = _dec(o.width_m), _dec(o.height_m), int(o.count or 1)
-            single = w * h
-            take = bool(r.deductions_enabled) and single >= Decimal(str(OPENING_DEDUCTION_THRESHOLD_M2))
-            area = single * max(n, 1)
-            if take:
-                deducted_total += area
-            if not r.deductions_enabled:
-                reason = "Abzüge für diesen Raum ausgeschaltet"
-            elif take:
-                reason = "≥ 2.5 m² (BauLV-Regel Wandberechnung)"
-            else:
-                reason = "< 2.5 m² (BauLV-Regel Wandberechnung, übermessen)"
-            deductions.append({
-                "opening": f"{o.opening_type} {w:.3f}×{h:.3f} ({max(n, 1)}×)",
-                "area": float(round(area, 3)),
-                "deducted": take,
-                "reason": reason,
-            })
+        for o, d in zip(room_openings, deductions):
+            if d["deducted"]:
+                deducted_total += _dec(o.width_m) * _dec(o.height_m) * max(int(o.count or 1), 1)
         raw = _dec(r.wall_area_gross_m2) if r.wall_area_gross_m2 is not None else _dec(r.wall_area_net_m2) + deducted_total
         net = _dec(r.wall_area_net_m2)
         notes = None

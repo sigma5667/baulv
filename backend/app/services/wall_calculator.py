@@ -47,23 +47,26 @@ from dataclasses import dataclass
 from decimal import Decimal
 
 
-# Surcharge multipliers. Kept as module-level constants so tests can
-# assert against the exact values and future rule changes are a
-# single-line edit reviewed in isolation.
-STAIRCASE_FACTOR: float = 1.5
-HEIGHT_FACTOR_OVER_4M: float = 1.16
-HEIGHT_FACTOR_3M_TO_4M: float = 1.12
+from app.services import abrechnungsregeln as _regeln
+
+# Alle Grenzwerte und Faktoren kommen aus EINER Stelle
+# (``app/services/abrechnungsregeln.py``, vorläufig – Entscheidung
+# Baumeister offen). Die Namen hier bleiben als Aliase, damit
+# bestehende Importe und Tests weiter funktionieren.
+STAIRCASE_FACTOR: float = _regeln.TREPPENHAUS_FAKTOR
+HEIGHT_FACTOR_OVER_4M: float = _regeln.HOEHENZUSCHLAG_STUFE2_FAKTOR
+HEIGHT_FACTOR_3M_TO_4M: float = _regeln.HOEHENZUSCHLAG_STUFE1_FAKTOR
 DEFAULT_FACTOR: float = 1.0
 
 # Threshold above which an opening is subtracted from the net wall
 # area. Inclusive — a 2.5 m² opening *is* deducted.
-OPENING_DEDUCTION_THRESHOLD_M2: float = 2.5
+OPENING_DEDUCTION_THRESHOLD_M2: float = _regeln.OEFFNUNGSABZUG_WAND_AB_M2
 
 # Fallback ceiling height used when nothing else is known. 2.50 m is
 # the conservative Austrian residential default; rooms that hit this
 # path are marked ``ceiling_height_source='default'`` so the UI can
 # highlight them in amber and prompt the user to confirm.
-DEFAULT_CEILING_HEIGHT_M: float = 2.5
+DEFAULT_CEILING_HEIGHT_M: float = _regeln.STANDARD_RAUMHOEHE_M
 
 
 def estimate_perimeter_from_area(area_m2: float | int | None) -> float | None:
@@ -144,11 +147,59 @@ def _resolve_factor(height_m: float, is_staircase: bool) -> float:
 
     if is_staircase:
         return STAIRCASE_FACTOR
-    if height_m > 4.0:
+    if height_m > _regeln.HOEHENZUSCHLAG_STUFE2_UEBER_M:
         return HEIGHT_FACTOR_OVER_4M
-    if height_m >= 3.0:
+    if height_m >= _regeln.HOEHENZUSCHLAG_STUFE1_AB_M:
         return HEIGHT_FACTOR_3M_TO_4M
     return DEFAULT_FACTOR
+
+
+def _fmt_m2(value: float) -> str:
+    """2,5 → "2,5"; 5.0 → "5"; deutsche Schreibweise für Grund-Texte."""
+    return f"{value:g}".replace(".", ",")
+
+
+def deduction_rule_text() -> str:
+    """Eine Zeile, die die aktive Abzugsregel benennt (für Nachweise)."""
+    return (
+        "BauLV-Regel Wandberechnung: einzelne Öffnungen ab "
+        f"{_fmt_m2(OPENING_DEDUCTION_THRESHOLD_M2)} m² werden abgezogen"
+    )
+
+
+def deduction_details(
+    openings: list[OpeningInput],
+    *,
+    deductions_enabled: bool,
+    labels: list[str] | None = None,
+) -> list[dict]:
+    """Pro Öffnung: Fläche, abgezogen ja/nein und Grund.
+
+    Dieselbe Entscheidung wie in ``calculate_wall_areas`` — beide
+    Rechenwege ("Wandflächen übernehmen" und "LV berechnen") bauen
+    ihre Nachweis-Zeilen hiermit, damit Begründung und Menge nie
+    auseinanderlaufen. ``labels`` (optional, gleiche Reihenfolge wie
+    ``openings``) liefert die Bezeichnung, z. B. "fenster".
+    """
+    thr = _fmt_m2(OPENING_DEDUCTION_THRESHOLD_M2)
+    out: list[dict] = []
+    for i, op in enumerate(openings):
+        n = max(op.count, 1)
+        take = bool(deductions_enabled) and op.single_area_m2 >= OPENING_DEDUCTION_THRESHOLD_M2
+        if not deductions_enabled:
+            reason = "Abzüge für diesen Raum ausgeschaltet"
+        elif take:
+            reason = f"≥ {thr} m² (BauLV-Regel Wandberechnung)"
+        else:
+            reason = f"< {thr} m² (BauLV-Regel Wandberechnung, übermessen)"
+        label = labels[i] if labels and i < len(labels) else "Öffnung"
+        out.append({
+            "opening": f"{label} {op.width_m:.3f}×{op.height_m:.3f} ({n}×)",
+            "area": round(op.total_area_m2, 3),
+            "deducted": take,
+            "reason": reason,
+        })
+    return out
 
 
 def _round2(value: float) -> float:

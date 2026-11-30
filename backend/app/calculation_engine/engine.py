@@ -59,6 +59,7 @@ from app.calculation_engine.types import (
 from app.db.models.calculation import Berechnungsnachweis
 from app.db.models.lv import Leistungsgruppe, Leistungsverzeichnis, Position
 from app.db.models.project import Building, Floor, Room, Unit
+from app.services.abrechnungsregeln import STANDARD_RAUMHOEHE_M
 
 # Ensure trade modules are imported and registered
 import app.calculation_engine.trades  # noqa: F401
@@ -143,13 +144,16 @@ async def load_rooms_for_project(project_id: UUID, db: AsyncSession) -> list[Roo
             room_type=room.room_type,
             area_m2=Decimal(str(room.area_m2 or 0)),
             perimeter_m=Decimal(str(room.perimeter_m or 0)),
-            height_m=Decimal(str(room.height_m or "2.7")),
+            # Fehlende Höhe → Standard-Raumhöhe aus abrechnungsregeln.py
+            # (gleich wie die Wandberechnung; früher hier 2,70 m).
+            height_m=Decimal(str(room.height_m or STANDARD_RAUMHOEHE_M)),
             floor_type=room.floor_type,
             wall_type=room.wall_type,
             ceiling_type=room.ceiling_type,
             is_wet_room=room.is_wet_room,
             has_dachschraege=room.has_dachschraege,
             is_staircase=room.is_staircase,
+            deductions_enabled=bool(room.deductions_enabled),
             unit_name=room.unit.name if room.unit else "",
             openings=openings,
         ))

@@ -63,6 +63,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
+from app.services.wall_calculator import OPENING_DEDUCTION_THRESHOLD_M2
 from app.db.models.plan import Plan
 from app.db.models.project import (
     Building,
@@ -1548,38 +1549,42 @@ def _compact_table_style() -> TableStyle:
     )
 
 
-# Deduction-threshold mirrors what the calculation engine uses for
-# the wall trades (5.0 m² for plaster/concrete substrates). Kept
-# private to this module because the PDF doesn't claim to re-run
-# the calc engine — it's documenting what the user can see today
-# in the "wall_area_net_m2" cached value.
-_DEDUCTION_THRESHOLD_M2 = Decimal("5.0")
+# Abzugsgrenze aus EINER Stelle (app/services/abrechnungsregeln.py,
+# vorläufig – Entscheidung Baumeister offen) — dieselbe Regel wie die
+# Wandberechnung, deren gecachten ``wall_area_net_m2`` dieses PDF zeigt.
+# Bis 2026-11 stand hier eine eigene 5,0-m²-Grenze, die zu den
+# angezeigten Netto-Werten nicht passte.
+_DEDUCTION_THRESHOLD_M2 = Decimal(str(OPENING_DEDUCTION_THRESHOLD_M2))
 
 
 def _deductions(room: Room) -> dict:
     """Compute the deduction breakdown for the formula block.
 
-    Mirrors the calculator's threshold-rule (openings ≥ 5.0 m² are
-    deducted on plaster substrates) so the PDF shows the same
-    numbers the user already sees in the Wandberechnungs-Tabelle.
+    Gleiche Entscheidung wie ``wall_calculator.calculate_wall_areas``:
+    die EINZELNE Öffnung (Breite × Höhe) wird mit der Grenze verglichen,
+    abgezogen wird sie dann mit ihrer Stückzahl; ist am Raum "Abzüge"
+    ausgeschaltet, wird nichts abgezogen.
 
     Returns ``{ "entries": [...], "total": float }`` where each
     entry is ``{ label, width, height, count, area }``.
     """
     entries: list[dict] = []
     total = Decimal("0")
+    if getattr(room, "deductions_enabled", True) is False:
+        return {"entries": entries, "total": 0.0}
     for o in room.openings or []:
         try:
-            area = Decimal(str(o.width_m)) * Decimal(str(o.height_m)) * o.count
-        except (TypeError, ValueError):
+            single = Decimal(str(o.width_m)) * Decimal(str(o.height_m))
+            area = single * max(int(o.count or 1), 1)
+        except (TypeError, ValueError, ArithmeticError):
             continue
-        if area >= _DEDUCTION_THRESHOLD_M2:
+        if single >= _DEDUCTION_THRESHOLD_M2:
             entries.append(
                 {
                     "label": o.opening_type or "Öffnung",
                     "width": float(o.width_m),
                     "height": float(o.height_m),
-                    "count": int(o.count),
+                    "count": int(o.count or 1),
                     "area": float(area),
                 }
             )

@@ -19,6 +19,9 @@ class RoomWithOpenings:
     has_dachschraege: bool
     is_staircase: bool
     unit_name: str = ""
+    # Raum-Schalter "Abzüge" (Room.deductions_enabled) — gleiche Wirkung
+    # wie in der Wandberechnung: aus = keine Öffnung wird abgezogen.
+    deductions_enabled: bool = True
     floor_name: str = ""
     openings: list["OpeningData"] = field(default_factory=list)
 

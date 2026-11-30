@@ -28,6 +28,8 @@ def _make_room(
     is_wet_room: bool = False,
     is_staircase: bool = False,
     has_dachschraege: bool = False,
+    deductions_enabled: bool = True,
+    wall_type: str = "putz",
 ) -> RoomWithOpenings:
     return RoomWithOpenings(
         id=uuid.uuid4(),
@@ -37,12 +39,13 @@ def _make_room(
         perimeter_m=Decimal(str(perimeter)),
         height_m=Decimal(str(height)),
         floor_type="parkett",
-        wall_type="putz",
+        wall_type=wall_type,
         ceiling_type=None,
         is_wet_room=is_wet_room,
         has_dachschraege=has_dachschraege,
         is_staircase=is_staircase,
         unit_name="Top 1",
+        deductions_enabled=deductions_enabled,
         openings=openings or [],
     )
 
@@ -87,7 +90,7 @@ class TestMalerarbeitenDeductions:
     """Opening deductions following standard Austrian measurement rules."""
 
     def test_small_opening_not_deducted(self, calculator):
-        """Openings < 5.0 m² on plaster are NOT deducted."""
+        """Openings below the central threshold (2,5 m², abrechnungsregeln.py) are NOT deducted."""
         room = _make_room(
             perimeter=18.0, height=2.7,
             openings=[OpeningData(opening_type="fenster", width_m=Decimal("1.2"), height_m=Decimal("1.5"))]
@@ -95,7 +98,7 @@ class TestMalerarbeitenDeductions:
         results = calculator.calculate([room])
 
         wall_pos = next(p for p in results if "Wand" in p.short_text)
-        # 18.0 × 2.7 = 48.6 — no deduction (1.2 × 1.5 = 1.8 < 5.0)
+        # 18.0 × 2.7 = 48.6 — no deduction (1.2 × 1.5 = 1.8 < 2.5)
         assert wall_pos.total_quantity == Decimal("48.600")
 
         # Check deduction detail says "not deducted"
@@ -104,7 +107,7 @@ class TestMalerarbeitenDeductions:
         assert line.deductions[0].deducted is False
 
     def test_large_opening_deducted(self, calculator):
-        """Openings >= 5.0 m² on plaster ARE deducted."""
+        """Openings at/above the central threshold ARE deducted."""
         room = _make_room(
             perimeter=18.0, height=2.7,
             openings=[OpeningData(opening_type="fenster", width_m=Decimal("2.5"), height_m=Decimal("2.2"))]
@@ -132,7 +135,7 @@ class TestMalerarbeitenFactors:
         assert wall_pos.total_quantity == Decimal("48.600")
 
     def test_height_factor_over_320(self, calculator):
-        """Height > 3.20m gets factor 1.12."""
+        """Height ≥ 3.00 m (≤ 4.00 m) gets factor 1.12."""
         room = _make_room(perimeter=18.0, height=4.0)
         results = calculator.calculate([room])
 
@@ -141,13 +144,79 @@ class TestMalerarbeitenFactors:
         assert wall_pos.total_quantity == Decimal("80.640")
 
     def test_height_factor_over_500(self, calculator):
-        """Height > 5.00m gets factor 1.16."""
+        """Height > 4.00 m gets factor 1.16."""
         room = _make_room(perimeter=18.0, height=6.0)
         results = calculator.calculate([room])
 
         wall_pos = next(p for p in results if "Wand" in p.short_text)
         # 18.0 × 6.0 × 1.16 = 125.28
         assert wall_pos.total_quantity == Decimal("125.280")
+
+
+class TestMalerarbeitenOneCalculationPath:
+    """Seit 2026-11 rechnet die Engine Wandflächen über wall_calculator
+    mit den Werten aus app/services/abrechnungsregeln.py — dieselbe
+    Rechnung wie die Wandberechnung und "Wandflächen übernehmen"."""
+
+    @staticmethod
+    def _wall(calculator, room):
+        results = calculator.calculate([room])
+        return next(p for p in results if "Wand" in p.short_text)
+
+    def test_opening_between_2_5_and_5_is_deducted(self, calculator):
+        """Live-Fall EP-05: Fenster 1,20 × 2,20 = 2,64 m² — früher in der
+        Engine übermessen (Grenze 5,0), jetzt abgezogen wie in der
+        Wandberechnung."""
+        room = _make_room(
+            perimeter=14.95, height=2.5,
+            openings=[OpeningData(opening_type="fenster", width_m=Decimal("1.2"), height_m=Decimal("2.2"))],
+        )
+        wall = self._wall(calculator, room)
+        # 14,95 × 2,5 = 37,375 → 37,38 (2 Stellen wie Wandberechnung) − 2,64
+        assert wall.total_quantity == Decimal("34.740")
+        assert wall.measurement_lines[0].deductions[0].deducted is True
+
+    def test_threshold_is_inclusive(self, calculator):
+        room = _make_room(
+            perimeter=10.0, height=2.5,
+            openings=[OpeningData(opening_type="fenster", width_m=Decimal("1.25"), height_m=Decimal("2.0"))],
+        )
+        assert self._wall(calculator, room).total_quantity == Decimal("22.500")
+
+    def test_deductions_switched_off_on_room(self, calculator):
+        """Raum-Schalter "Abzüge aus" wirkt jetzt auch in LV berechnen."""
+        room = _make_room(
+            perimeter=18.0, height=2.7, deductions_enabled=False,
+            openings=[OpeningData(opening_type="fenster", width_m=Decimal("2.5"), height_m=Decimal("2.2"))],
+        )
+        wall = self._wall(calculator, room)
+        assert wall.total_quantity == Decimal("48.600")
+        assert wall.measurement_lines[0].deductions[0].deducted is False
+
+    def test_height_exactly_3_gets_surcharge(self, calculator):
+        room = _make_room(perimeter=10.0, height=3.0)
+        # 10 × 3,0 × 1,12 = 33,6
+        assert self._wall(calculator, room).total_quantity == Decimal("33.600")
+
+    def test_tall_staircase_gets_only_staircase_factor(self, calculator):
+        """Treppenhaus: nur 1,5 (aktive Regel), nicht 1,5 × Höhenfaktor."""
+        room = _make_room(name="Stiegenhaus", perimeter=10.0, height=3.5, is_staircase=True)
+        wall = self._wall(calculator, room)
+        # 10 × 3,5 × 1,5 = 52,5
+        assert wall.total_quantity == Decimal("52.500")
+        assert wall.measurement_lines[0].onorm_factor == Decimal("1.5000")
+
+    def test_holz_metall_threshold_is_documented_not_wired(self, calculator):
+        """0,5 m² für Holz/Metall bleibt als Konstante dokumentiert, greift
+        aber nicht (Entscheidung Baumeister offen)."""
+        from app.services import abrechnungsregeln
+
+        assert abrechnungsregeln.OEFFNUNGSABZUG_HOLZ_METALL_AB_M2 == 0.5
+        room = _make_room(
+            perimeter=10.0, height=2.5, wall_type="holz",
+            openings=[OpeningData(opening_type="fenster", width_m=Decimal("1.0"), height_m=Decimal("1.0"))],
+        )
+        assert self._wall(calculator, room).total_quantity == Decimal("25.000")
 
 
 class TestMalerarbeitenLeibung:
