@@ -1,13 +1,15 @@
 import { Link } from "react-router-dom";
 import { Building2, ArrowLeft } from "lucide-react";
 import { Footer } from "../components/layout/Footer";
+import { useCompanyData } from "../hooks/useCompanyData";
 
 /*
   TODO: Vor Go-Live durch Rechtsanwalt prüfen lassen.
-  Platzhalter: [FIRMENNAME], [GERICHTSSTAND].
+  Firmendaten aus backend/app/company_data.py (GET /api/legal/company).
 */
 
 export function AGBPage() {
+  const c = useCompanyData().get;
   return (
     <div className="min-h-screen bg-white">
       <header className="border-b">
@@ -31,7 +33,7 @@ export function AGBPage() {
           Allgemeine Geschäftsbedingungen (AGB)
         </h1>
         <p className="mb-8 text-sm text-muted-foreground">
-          von [FIRMENNAME] für die Nutzung der Software „BauLV"
+          von {c("name")} für die Nutzung der Software „BauLV"
         </p>
 
         <section className="space-y-6 text-sm leading-relaxed">
@@ -39,7 +41,7 @@ export function AGBPage() {
             <h2 className="mb-2 text-lg font-semibold">1. Geltungsbereich</h2>
             <p>
               Diese Allgemeinen Geschäftsbedingungen (im Folgenden „AGB")
-              gelten für sämtliche Verträge zwischen [FIRMENNAME]
+              gelten für sämtliche Verträge zwischen {c("name")}
               (im Folgenden „Anbieter") und dem Kunden über die Nutzung der
               webbasierten Software BauLV (im Folgenden „Software"). Abweichende
               oder ergänzende Bedingungen des Kunden werden nur dann
@@ -270,7 +272,7 @@ export function AGBPage() {
             <p>
               Als Gerichtsstand für alle Streitigkeiten aus oder im
               Zusammenhang mit diesem Vertrag wird das sachlich zuständige
-              Gericht am Sitz des Anbieters ([GERICHTSSTAND EINTRAGEN])
+              Gericht am Sitz des Anbieters ({c("jurisdiction")})
               vereinbart. Diese Gerichtsstandsvereinbarung ist zulässig, da der
               Vertrag ausschließlich mit Unternehmern geschlossen wird
               (§ 104 JN).

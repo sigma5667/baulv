@@ -1,9 +1,12 @@
 import { Link } from "react-router-dom";
 import { Building2, ArrowLeft } from "lucide-react";
 import { Footer } from "../components/layout/Footer";
+import { useCompanyData } from "../hooks/useCompanyData";
 
 /*
-  TODO: Alle Platzhalter mit echten Firmendaten ersetzen vor dem Go-Live.
+  Firmendaten kommen ausschließlich aus backend/app/company_data.py
+  (GET /api/legal/company) — dort pflegen, nicht hier.
+  Offene Werte erscheinen als [ZU KLÄREN: …].
   Erforderliche Angaben nach § 5 ECG und § 25 MedienG (Österreich):
     - Firmenwortlaut, Rechtsform, Sitz
     - Firmenbuchnummer und Firmenbuchgericht
@@ -17,6 +20,8 @@ import { Footer } from "../components/layout/Footer";
 */
 
 export function ImpressumPage() {
+  const company = useCompanyData();
+  const c = company.get;
   return (
     <div className="min-h-screen bg-white">
       <header className="border-b">
@@ -46,40 +51,48 @@ export function ImpressumPage() {
           <div>
             <h2 className="mb-2 text-lg font-semibold">Medieninhaber und Betreiber</h2>
             <p>
-              [FIRMENNAME EINTRAGEN]
+              {c("name")}
               <br />
-              [ADRESSE EINTRAGEN]
+              {c("street")}
               <br />
-              Österreich
+              {c("postal_code")} {c("city")}
+              <br />
+              {c("country")}
             </p>
           </div>
 
           <div>
             <h2 className="mb-2 text-lg font-semibold">Kontakt</h2>
             <p>
-              E-Mail: [EMAIL EINTRAGEN]
+              E-Mail: {c("contact_email")}
               <br />
-              Telefon: [TELEFONNUMMER EINTRAGEN]
+              Telefon: {c("phone")}
             </p>
           </div>
 
           <div>
             <h2 className="mb-2 text-lg font-semibold">Vertretungsbefugte Personen</h2>
-            <p>Geschäftsführer: [GESCHÄFTSFÜHRER EINTRAGEN]</p>
+            <p>Geschäftsführer: {c("managing_director")}</p>
           </div>
 
           <div>
             <h2 className="mb-2 text-lg font-semibold">Unternehmensdaten</h2>
             <p>
-              Firmenbuchnummer: [FIRMENBUCHNUMMER EINTRAGEN]
+              Rechtsform: {c("legal_form")}
               <br />
-              Firmenbuchgericht: [FIRMENBUCHGERICHT EINTRAGEN]
+              Sitz: {c("seat")}
               <br />
-              UID-Nummer: [UID-NUMMER EINTRAGEN]
+              Firmenbuchnummer: {c("register_no")}
               <br />
-              Unternehmensgegenstand: Entwicklung und Betrieb einer webbasierten
-              Software zur Erstellung von Leistungsverzeichnissen
-              (Software-as-a-Service)
+              Firmenbuchgericht: {c("register_court")}
+              <br />
+              UID-Nummer: {c("vat_id")}
+              <br />
+              Unternehmensgegenstand: [ZU KLÄREN: Unternehmensgegenstand —
+              Firmenbuch nennt den Geschäftszweig „Bauprojektabwicklung“;
+              ob der Betrieb der Software BauLV davon gedeckt ist, offen]
+              <br />
+              Mitglied der: {c("chamber")}
             </p>
           </div>
 
@@ -99,8 +112,7 @@ export function ImpressumPage() {
               </a>
               .
               <br />
-              Aufsichtsbehörde/Gewerbebehörde:
-              [ZUSTÄNDIGE BEZIRKSHAUPTMANNSCHAFT / MAGISTRAT EINTRAGEN]
+              Aufsichtsbehörde/Gewerbebehörde: {c("trade_authority")}
             </p>
           </div>
 
@@ -109,9 +121,7 @@ export function ImpressumPage() {
               Berufsbezeichnung und berufsrechtliche Vorschriften
             </h2>
             <p>
-              Berufsbezeichnung: [BERUFSBEZEICHNUNG EINTRAGEN, z. B.
-              IT-Dienstleistung — Dienstleistung in der automatischen
-              Datenverarbeitung und Informationstechnik]
+              Berufsbezeichnung / Gewerbe: {c("trade_licence")}
               <br />
               Verliehen in: Österreich
             </p>

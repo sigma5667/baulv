@@ -14,6 +14,7 @@ from app.api.admin import router as admin_router
 from app.api.stripe_api import router as stripe_router
 from app.api.beta_gate import router as beta_router
 from app.api.waitlist import router as waitlist_router
+from app.api.legal import router as legal_router
 
 api_router = APIRouter()
 
@@ -50,4 +51,5 @@ api_router.include_router(
 # Admin-only — gated by the ``ADMIN_EMAILS`` allow-list (see
 # app/api/admin.py). Empty allow-list means every endpoint here
 # returns 403, so production stays locked unless explicitly opened.
+api_router.include_router(legal_router, prefix="/legal", tags=["Legal"])
 api_router.include_router(admin_router)

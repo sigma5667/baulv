@@ -2,10 +2,9 @@
 
 EINE Stelle für die Pflichtangaben in geschäftlichen E-Mails
 (§ 14 UGB: Firma, Rechtsform, Sitz, Firmenbuchnummer,
-Firmenbuchgericht). Die Firmendaten existieren noch nicht — alle
-Werte sind klar markierte Platzhalter. Sobald die Daten feststehen,
-werden NUR die ``COMPANY_*``-Konstanten hier gefüllt; jede Mail, die
-``footer_text``/``footer_html`` nutzt, trägt sie ab dann automatisch.
+Firmenbuchgericht). Die Werte stehen zentral in
+``app/company_data.py`` (vorbefüllt, noch unbestätigt); jede Mail, die
+``footer_text``/``footer_html`` nutzt, trägt sie automatisch.
 
 Hinweis Umsetzung, keine Rechtsberatung: welcher Pflichtinhalt final
 hineingehört, vor dem ersten echten Versand prüfen lassen.
@@ -22,19 +21,22 @@ abmelden können.
 
 from __future__ import annotations
 
-# --- §14-UGB-Firmenblock — PLATZHALTER, an EINER Stelle füllbar. ---
-# TODO(Firmengründung): echte Werte eintragen, Platzhalter-Marker
-# entfernen. ``_COMPANY_DATA_IS_PLACEHOLDER`` ist der Wachhund: der
-# Boot-Guard unten verweigert den App-Start mit eingeschalteter
-# Warteliste, solange das Flag steht — wer die Werte füllt, stellt
-# das Flag mit um (die Tests pinnen beide Seiten des Guards).
-_COMPANY_DATA_IS_PLACEHOLDER: bool = True
+from app import company_data
 
-COMPANY_NAME: str = "[Firma — folgt]"
-COMPANY_LEGAL_SEAT: str = "[Sitz — folgt]"
-COMPANY_REGISTER_NO: str = "[FN — folgt]"
-COMPANY_REGISTER_COURT: str = "[Firmenbuchgericht — folgt]"
-COMPANY_CONTACT_EMAIL: str = "kontakt@baulv.at"
+# --- §14-UGB-Firmenblock — Werte kommen aus ``app/company_data.py``
+# (EINE Stelle für Impressum, AGB, Datenschutz und Mails). ---
+# ``_COMPANY_DATA_IS_PLACEHOLDER`` ist der Wachhund: der Boot-Guard
+# unten verweigert den App-Start mit eingeschalteter Warteliste,
+# solange die Firmendaten nicht bestätigt sind
+# (``company_data.COMPANY_DATA_CONFIRMED``). Die Tests pinnen beide
+# Seiten des Guards.
+_COMPANY_DATA_IS_PLACEHOLDER: bool = not company_data.COMPANY_DATA_CONFIRMED
+
+COMPANY_NAME: str = company_data.display("name")
+COMPANY_LEGAL_SEAT: str = company_data.display("seat")
+COMPANY_REGISTER_NO: str = company_data.display("register_no")
+COMPANY_REGISTER_COURT: str = company_data.display("register_court")
+COMPANY_CONTACT_EMAIL: str = company_data.display("contact_email")
 
 
 def assert_company_data_ready_for_waitlist(waitlist_enabled: bool) -> None:
@@ -54,10 +56,9 @@ def assert_company_data_ready_for_waitlist(waitlist_enabled: bool) -> None:
     if waitlist_enabled and _COMPANY_DATA_IS_PLACEHOLDER:
         raise RuntimeError(
             "WAITLIST_ENABLED=true, aber die §14-UGB-Firmendaten in "
-            "app/services/email_footer.py sind noch Platzhalter "
-            "('[Firma — folgt]'). Erst COMPANY_* füllen und "
-            "_COMPANY_DATA_IS_PLACEHOLDER auf False stellen, dann "
-            "die Warteliste einschalten."
+            "app/company_data.py sind noch unbestätigte Platzhalter. "
+            "Erst alle Werte prüfen und COMPANY_DATA_CONFIRMED auf "
+            "True stellen, dann die Warteliste einschalten."
         )
 
 
