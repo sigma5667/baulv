@@ -58,6 +58,7 @@ from uuid import UUID
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import selectinload
 
 from app.config import settings
 from app.db.models.plan import Plan
@@ -2509,6 +2510,7 @@ async def analyze_schnitt_plan(
         # akzeptieren wir das aber lassen den existing page-cap
         # greifen.
         all_extracted: list[dict] = []
+        all_geschosse: list[dict] = []
         page_errors: list[str] = list(render_errors)
         await _report_progress(progress, 0, len(rendered_pages))
         for _idx, (page_number, image_bytes, mime_type) in enumerate(rendered_pages):
@@ -2551,6 +2553,9 @@ async def analyze_schnitt_plan(
             for entry in result.get("rooms", []) or []:
                 if isinstance(entry, dict):
                     all_extracted.append(entry)
+            for entry in result.get("geschosse", []) or []:
+                if isinstance(entry, dict):
+                    all_geschosse.append(entry)
 
         # Sanitise + match. Empty extraction list is a soft-fail:
         # we still complete the run with a "no heights extracted"
@@ -2560,6 +2565,19 @@ async def analyze_schnitt_plan(
         heights_report: list[dict] = []
         matched_count = await _apply_schnitt_heights_to_rooms(
             sanitized, plan.project_id, db, report=heights_report
+        )
+        # 2026-11 — danach Raumhöhe je GESCHOSS: gesetzt wird die
+        # Geschoss-Höhe des passenden Stockwerks; alle Räume dort, deren
+        # Höhe nur Standard ist, erben sie (gleicher Fan-out wie beim
+        # Bearbeiten des Stockwerks). Echte Höhen bleiben unberührt —
+        # auch die eben per Raumname gesetzten (Quelle "schnitt").
+        floor_report: list[dict] = []
+        matched_count += await _apply_schnitt_floor_heights(
+            _sanitize_schnitt_geschosse(all_geschosse),
+            sanitized,
+            plan.project_id,
+            db,
+            report=floor_report,
         )
 
         # Total room count for the project — for the "X of Y" toast.
@@ -2592,6 +2610,8 @@ async def analyze_schnitt_plan(
             # Je erkannter Höhe: was, wo, welchem Raum zugeordnet bzw.
             # warum nicht — für die Anzeige "Erkannte Höhen".
             "heights": heights_report,
+            # Je Stockwerk: übernommene Geschoss-Höhe bzw. Grund.
+            "floor_heights": floor_report,
             "page_errors": page_errors,
         }
 
@@ -2877,6 +2897,145 @@ async def _apply_schnitt_heights_to_rooms(
     if matched:
         await db.flush()
     return matched
+
+
+def _sanitize_schnitt_geschosse(raw: list[dict]) -> list[dict]:
+    """``geschosse``-Liste der KI: nur Einträge mit Geschoss und
+    plausibler Höhe (gleiche Grenzen wie bei den Räumen)."""
+    out: list[dict] = []
+    for entry in raw:
+        if not isinstance(entry, dict):
+            continue
+        label = entry.get("geschoss")
+        try:
+            height = float(entry.get("rh_m") or entry.get("hoehe_m"))
+        except (TypeError, ValueError):
+            continue
+        if not label or not (_SCHNITT_MIN_HEIGHT_M <= height <= _SCHNITT_MAX_HEIGHT_M):
+            continue
+        out.append({"geschoss": str(label), "hoehe_m": height})
+    return out
+
+
+def _fmt_m(value: float) -> str:
+    return f"{value:.2f}".replace(".", ",") + " m"
+
+
+async def _apply_schnitt_floor_heights(
+    geschosse: list[dict],
+    rooms_extracted: list[dict],
+    project_id: UUID,
+    db: AsyncSession,
+    report: list[dict] | None = None,
+) -> int:
+    """Raumhöhe je Geschoss aus dem Schnitt → ``Floor.floor_height_m``.
+
+    Quelle sind die ``geschosse`` der KI; fehlen sie ganz, die Raum-
+    Einträge mit Geschoss-Angabe. Geschoss-Namen werden über
+    ``app.services.geschoss`` abgeglichen ("OG" = "1.OG" = "1. Ober-
+    geschoß"; ohne Nummer nur, wenn das Projekt genau ein solches
+    Stockwerk hat).
+
+    Vorsichtig (Entscheidung 2026-11-30):
+      * mehrere verschiedene Höhen für ein Stockwerk → nichts übernehmen,
+      * Stockwerk hat schon eine andere Geschoss-Höhe → nicht über-
+        schreiben,
+      * nur Räume mit Standard-/Geschoss-Höhe erben; echte Höhen
+        (Schnitt je Raum, Grundriss, von Hand) bleiben.
+
+    Gibt die Zahl der Räume zurück, die die Geschoss-Höhe jetzt tragen.
+    """
+    from app.api.rooms import _recalculate_walls_and_persist
+    from app.services.geschoss import geschoss_key, matches
+
+    quellen = geschosse or [
+        {"geschoss": e["geschoss"], "hoehe_m": e["hoehe_m"]}
+        for e in rooms_extracted
+        if e.get("geschoss")
+    ]
+    if not quellen:
+        return 0
+
+    floors = (
+        await db.execute(
+            select(Floor)
+            .join(Building, Floor.building_id == Building.id)
+            .where(Building.project_id == project_id)
+        )
+    ).scalars().all()
+    keys = {f.id: geschoss_key(f.name) for f in floors}
+    count_of_art: dict[str, int] = {}
+    for k in keys.values():
+        if k is not None:
+            count_of_art[k[0]] = count_of_art.get(k[0], 0) + 1
+
+    used: set[int] = set()
+    updated = 0
+    for floor in floors:
+        pkey = keys[floor.id]
+        n_art = count_of_art.get(pkey[0], 0) if pkey else 0
+        hits = [
+            (i, q) for i, q in enumerate(quellen)
+            if matches(pkey, geschoss_key(q["geschoss"]), project_count_of_art=n_art)
+        ]
+        used.update(i for i, _ in hits)
+        werte = sorted({round(q["hoehe_m"], 2) for _, q in hits})
+        labels = sorted({q["geschoss"] for _, q in hits})
+        entry = {
+            "geschoss_projekt": floor.name,
+            "geschoss_schnitt": labels,
+            "hoehe_m": werte[0] if len(werte) == 1 else None,
+            "raeume": 0,
+            "grund": None,
+        }
+        if not werte:
+            entry["grund"] = "Im Schnitt keine Höhe für dieses Geschoß erkannt."
+        elif len(werte) > 1:
+            entry["grund"] = (
+                "Uneinheitlich (" + " / ".join(_fmt_m(w) for w in werte)
+                + ") — nicht übernommen."
+            )
+        else:
+            hoehe = werte[0]
+            alt = float(floor.floor_height_m) if floor.floor_height_m is not None else None
+            if alt is not None and abs(alt - hoehe) > 0.005:
+                entry["grund"] = (
+                    f"Stockwerk hat schon {_fmt_m(alt)} — nicht überschrieben."
+                )
+            else:
+                floor.floor_height_m = hoehe
+                await db.flush()
+                rooms = (
+                    await db.execute(
+                        select(Room)
+                        .join(Unit, Room.unit_id == Unit.id)
+                        .where(
+                            Unit.floor_id == floor.id,
+                            Room.ceiling_height_source.in_(["default", "floor"]),
+                        )
+                        .options(selectinload(Room.openings))
+                    )
+                ).scalars().all()
+                for room in rooms:
+                    await _recalculate_walls_and_persist(room, db)
+                entry["raeume"] = len(rooms)
+                updated += len(rooms)
+        if report is not None:
+            report.append(entry)
+
+    if report is not None:
+        for i, q in enumerate(quellen):
+            if i not in used:
+                report.append({
+                    "geschoss_projekt": None,
+                    "geschoss_schnitt": [q["geschoss"]],
+                    "hoehe_m": round(q["hoehe_m"], 2),
+                    "raeume": 0,
+                    "grund": "Kein passendes Stockwerk im Projekt.",
+                })
+    if updated:
+        await db.flush()
+    return updated
 
 
 async def _count_project_rooms(

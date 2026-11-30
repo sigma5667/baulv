@@ -90,6 +90,26 @@ Pflichtfelder:
 Optionale Felder:
   - geschoss (String oder weglassen)
 
+================================================================
+ZUSÄTZLICH: RAUMHÖHE JE GESCHOSS
+================================================================
+
+Gib im selben JSON-Objekt zusätzlich die Liste "geschosse" aus: je
+Geschoss, das im Schnitt vorkommt, die lichte Raumhöhe, die für die
+Aufenthaltsräume dieses Geschosses gilt (z. B. "RH=2,52" im Geschoss).
+Verwende die Geschoss-Bezeichnung so, wie sie im Plan steht (z. B.
+"FFOK OG" → "OG", "Dachgeschoß" → "DG"); nummeriere nicht selbst um.
+
+  "geschosse": [
+    { "geschoss": "EG", "rh_m": 2.52 },
+    { "geschoss": "OG", "rh_m": 2.52 }
+  ]
+
+Gelten in einem Geschoss erkennbar verschiedene Raumhöhen, nimm das
+Geschoss NICHT in "geschosse" auf (dann nur die Räume in "rooms").
+Tiefgaragen, Technik- und Lagerräume zählen nicht als Aufenthaltsräume.
+Wenn keine Höhe je Geschoss sicher ablesbar ist: "geschosse": [].
+
 Werte außerhalb des plausiblen Bereichs (< 1 m oder > 5 m) ignoriere
 — die Mengenermittlung wird sonst sinnlos.
 

@@ -44,6 +44,12 @@ import {
 // Array bedeutet "noch kein LV im Projekt"; der Pille-Text wechselt
 // dann von "Zum LV gehen" auf "Jetzt LV erstellen".
 import { fetchProjectLVs } from "../api/lv";
+import {
+  useAbrechnungsregeln,
+  fmtFaktor,
+  fmtFlaeche,
+  fmtMeter,
+} from "../api/abrechnungsregeln";
 import { useAuth } from "../hooks/useAuth";
 import {
   normalizeError,
@@ -790,13 +796,7 @@ export function PlanAnalysisPage() {
       {rooms.length > 0 && (
         <div>
           <h2 className="mb-1 text-lg font-semibold">Wandberechnung</h2>
-          <p className="mb-3 text-sm text-muted-foreground">
-            Automatische Berechnung nach österreichischen Baustandards:
-            Treppenhaus-Aufschlag 1,5 ×, Höhenzuschläge für Räume über
-            3 m (1,12 ×) bzw. über 4 m (1,16 ×). Öffnungen ab 2,5 m²
-            werden abgezogen. Amber-markierte Zeilen brauchen eine
-            bestätigte Raumhöhe.
-          </p>
+          <WandRegelText />
           <WallCalculationTable
             rooms={rooms}
             projectId={projectId!}
@@ -1397,8 +1397,10 @@ function SchnittHeightsPanel({ planId }: { planId: string }) {
     enabled: open,
   });
   const heights = query.data?.result?.heights;
+  const floors = query.data?.result?.floor_heights;
   const total = heights?.length ?? 0;
   const matched = heights?.filter((h) => h.zugeordnet.length > 0).length ?? 0;
+  const floorRooms = floors?.reduce((n, f) => n + f.raeume, 0) ?? 0;
 
   return (
     <details
@@ -1407,7 +1409,8 @@ function SchnittHeightsPanel({ planId }: { planId: string }) {
     >
       <summary className="cursor-pointer select-none font-medium text-muted-foreground hover:text-foreground">
         Erkannte Höhen anzeigen
-        {heights && ` (${total} erkannt, ${matched} zugeordnet)`}
+        {heights && ` (${total} erkannt, ${matched} je Raum zugeordnet` +
+          (floors ? `, ${floorRooms} Räume über Geschoßhöhe` : "") + ")"}
       </summary>
       <div className="mt-2">
         {query.isLoading && (
@@ -1425,13 +1428,50 @@ function SchnittHeightsPanel({ planId }: { planId: string }) {
             und „Höhen extrahieren“.
           </p>
         )}
+        {floors && floors.length > 0 && (
+          <div className="mb-3 overflow-x-auto">
+            <p className="mb-1 font-medium">Raumhöhe je Geschoß</p>
+            <table className="w-full text-left">
+              <thead className="text-muted-foreground">
+                <tr>
+                  <th className="py-1 pr-3 font-medium">Stockwerk im Projekt</th>
+                  <th className="py-1 pr-3 font-medium">laut Schnitt</th>
+                  <th className="py-1 pr-3 font-medium">Höhe</th>
+                  <th className="py-1 font-medium">Ergebnis</th>
+                </tr>
+              </thead>
+              <tbody>
+                {floors.map((f, i) => (
+                  <tr key={i} className="border-t align-top">
+                    <td className="py-1 pr-3">{f.geschoss_projekt ?? "—"}</td>
+                    <td className="py-1 pr-3">{f.geschoss_schnitt.join(", ") || "—"}</td>
+                    <td className="py-1 pr-3 tabular-nums">
+                      {f.hoehe_m !== null ? fmtHoehe(f.hoehe_m) : "—"}
+                    </td>
+                    <td className="py-1">
+                      {f.grund === null ? (
+                        <span className="text-green-700">
+                          ✓ Geschoßhöhe gesetzt, {f.raeume}{" "}
+                          {f.raeume === 1 ? "Raum" : "Räume"} mit Standard-Höhe übernommen
+                        </span>
+                      ) : (
+                        <span className="text-amber-700">{f.grund}</span>
+                      )}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
         {heights && total === 0 && (
           <p className="text-muted-foreground">
-            Im Schnitt wurde keine Raumhöhe erkannt.
+            Im Schnitt wurde keine Raumhöhe je Raum erkannt.
           </p>
         )}
         {heights && total > 0 && (
           <div className="overflow-x-auto">
+            {floors && <p className="mb-1 font-medium">Raumhöhe je Raum</p>}
             <table className="w-full text-left">
               <thead className="text-muted-foreground">
                 <tr>
@@ -2684,6 +2724,32 @@ function countsForWallSum(room: Room): boolean {
  * The user should confirm that height before any of these numbers
  * flow into an LV.
  */
+/** Erklärtext über der Wandberechnung — Zahlen kommen aus
+ * ``GET /abrechnungsregeln`` (dieselben Werte, mit denen gerechnet wird). */
+function WandRegelText() {
+  const { data: r } = useAbrechnungsregeln();
+  return (
+    <p className="mb-3 text-sm text-muted-foreground">
+      Automatische Berechnung nach österreichischen Baustandards
+      {r ? (
+        <>
+          : Treppenhaus-Aufschlag {fmtFaktor(r.treppenhaus_faktor)},
+          Höhenzuschläge für Räume ab {fmtMeter(r.hoehenzuschlag_stufe1_ab_m)}{" "}
+          ({fmtFaktor(r.hoehenzuschlag_stufe1_faktor)}) bzw. über{" "}
+          {fmtMeter(r.hoehenzuschlag_stufe2_ueber_m)} (
+          {fmtFaktor(r.hoehenzuschlag_stufe2_faktor)}). Öffnungen ab{" "}
+          {fmtFlaeche(r.oeffnungsabzug_wand_ab_m2)} werden abgezogen. Ohne
+          bekannte Raumhöhe wird mit {fmtMeter(r.standard_raumhoehe_m)}{" "}
+          gerechnet.
+        </>
+      ) : (
+        "."
+      )}{" "}
+      Amber-markierte Zeilen brauchen eine bestätigte Raumhöhe.
+    </p>
+  );
+}
+
 function WallCalculationTable({
   rooms,
   projectId,
@@ -2714,6 +2780,8 @@ function WallCalculationTable({
   isLoadingLvs?: boolean;
 }) {
   const queryClient = useQueryClient();
+  const { data: regeln } = useAbrechnungsregeln();
+  const stdHoehe = regeln ? fmtMeter(regeln.standard_raumhoehe_m) : "Standard";
   const invalidate = () =>
     queryClient.invalidateQueries({ queryKey: ["rooms", projectId] });
 
@@ -2972,7 +3040,7 @@ function WallCalculationTable({
           <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-amber-700" />
           <div>
             <p className="font-medium">
-              Schätzung — Höhe = Standard 2,50 m bei {estimatedWallRooms} von{" "}
+              Schätzung — Höhe = Standard {stdHoehe} bei {estimatedWallRooms} von{" "}
               {wallRooms.length} gewerteten Räumen.
             </p>
             <p className="mt-0.5 text-xs text-amber-800">
@@ -3061,7 +3129,7 @@ function WallCalculationTable({
                     {room.is_staircase && (
                       <span
                         className="ml-2 inline-flex items-center gap-1 rounded-full bg-purple-100 px-2 py-0.5 text-xs text-purple-700"
-                        title="Treppenhaus — 1,5 × Aufschlag"
+                        title={`Treppenhaus — ${regeln ? fmtFaktor(regeln.treppenhaus_faktor) + " " : ""}Aufschlag`}
                       >
                         <Ruler className="h-3 w-3" />
                         Treppenhaus
@@ -3140,7 +3208,7 @@ function WallCalculationTable({
                         room.height_m === null
                           ? "Raumhöhe fehlt — bitte aus Plan oder Schnitt messen"
                           : isDefault
-                            ? "Standardwert 2,50 m — bitte aus Schnittplan prüfen falls anders"
+                            ? `Standardwert ${stdHoehe} — bitte aus Schnittplan prüfen falls anders`
                             : "Deckenhöhe"
                       }
                       isSaving={quickEditMut.isPending}
@@ -3162,7 +3230,7 @@ function WallCalculationTable({
                       // an alarm condition.
                       <span
                         className="rounded-full bg-gray-100 px-2 py-0.5 text-xs text-gray-700"
-                        title="Standardwert 2,50 m — die Deckenhöhe-Zelle ist editierbar"
+                        title={`Standardwert ${stdHoehe} — die Deckenhöhe-Zelle ist editierbar`}
                       >
                         Standard
                       </span>
@@ -3178,7 +3246,11 @@ function WallCalculationTable({
                   <td className="px-3 py-2 text-center">
                     <label
                       className="inline-flex cursor-pointer items-center gap-1.5 text-xs"
-                      title="Öffnungen ab 2,5 m² vom Netto abziehen"
+                      title={
+                        regeln
+                          ? `Öffnungen ab ${fmtFlaeche(regeln.oeffnungsabzug_wand_ab_m2)} vom Netto abziehen`
+                          : "Öffnungen vom Netto abziehen"
+                      }
                     >
                       <input
                         type="checkbox"
@@ -3215,11 +3287,11 @@ function WallCalculationTable({
                       }`}
                       title={
                         looksLikeUnmarkedStaircase(room)
-                          ? "Typ oder Name deutet auf ein Treppenhaus. Der Aufschlag 1,5 × greift nur, wenn der Raum in der Gebäudestruktur als Treppenhaus markiert ist. Bitte prüfen."
+                          ? `Typ oder Name deutet auf ein Treppenhaus. Der Aufschlag${regeln ? " " + fmtFaktor(regeln.treppenhaus_faktor) : ""} greift nur, wenn der Raum in der Gebäudestruktur als Treppenhaus markiert ist. Bitte prüfen.`
                           : undefined
                       }
                     >
-                      {factorReason(room)}
+                      {factorReason(room, regeln)}
                       {looksLikeUnmarkedStaircase(room) && " · bitte prüfen"}
                     </div>
                   </td>
@@ -3313,7 +3385,7 @@ function WallCalculationTable({
                 )}
                 {estimatedWallRooms > 0 && (
                   <span className="ml-2 inline-block rounded bg-amber-200 px-1.5 py-0.5 text-xs font-normal text-amber-900">
-                    Schätzung · Höhe Standard 2,50 m
+                    Schätzung · Höhe Standard {stdHoehe}
                   </span>
                 )}
               </td>

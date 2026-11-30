@@ -14,6 +14,7 @@ from app.api.admin import router as admin_router
 from app.api.stripe_api import router as stripe_router
 from app.api.beta_gate import router as beta_router
 from app.api.waitlist import router as waitlist_router
+from app.api.abrechnungsregeln import router as abrechnungsregeln_router
 
 api_router = APIRouter()
 
@@ -32,6 +33,10 @@ api_router.include_router(buildings_router, tags=["Buildings"])
 api_router.include_router(rooms_router, tags=["Rooms"])
 api_router.include_router(lv_router, prefix="/lv", tags=["Leistungsverzeichnis"])
 api_router.include_router(templates_router, prefix="/templates", tags=["LV-Vorlagen"])
+# Aktive Abrechnungsregeln (vorläufig) für Erklärtexte in der Oberfläche.
+api_router.include_router(
+    abrechnungsregeln_router, prefix="/abrechnungsregeln", tags=["Abrechnungsregeln"]
+)
 api_router.include_router(chat_router, prefix="/chat", tags=["Chat"])
 # Public, unauthenticated: landing-page support widget.
 api_router.include_router(support_chat_router, tags=["Support Chat"])

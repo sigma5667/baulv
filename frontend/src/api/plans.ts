@@ -51,6 +51,20 @@ export interface AnalyzePlanResult {
   /** 2026-11 — Schnitt: je erkannter Höhe Zuordnung bzw. Grund.
    *  Fehlt bei Läufen vor dieser Version. */
   heights?: SchnittHeightEntry[];
+  /** 2026-11 — Schnitt: Geschoss-Höhe je Stockwerk bzw. Grund. */
+  floor_heights?: SchnittFloorEntry[];
+}
+
+/** Raumhöhe je Geschoss aus dem Schnitt und was daraus wurde. */
+export interface SchnittFloorEntry {
+  /** Stockwerk im Projekt; null = Schnitt-Geschoss ohne Gegenstück. */
+  geschoss_projekt: string | null;
+  /** Geschoss-Bezeichnungen laut Schnitt, die dazu passen. */
+  geschoss_schnitt: string[];
+  hoehe_m: number | null;
+  /** Räume, die die Geschoss-Höhe jetzt tragen. */
+  raeume: number;
+  grund: string | null;
 }
 
 /** Eine vom Schnitt erkannte Raumhöhe und was daraus wurde. */
