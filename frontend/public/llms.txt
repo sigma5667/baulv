@@ -114,14 +114,17 @@ der `tools/list`-Call zur Laufzeit.
 ## Sicherheit & Datenschutz
 
 - **Tenant-Isolation**: Ein PAT sieht ausschließlich die Daten des
-  ausstellenden Users. Cross-Tenant-Zugriff ist auf Datenbankebene
-  blockiert.
+  ausstellenden Users — jede Abfrage prüft serverseitig, dass Projekt,
+  LV bzw. Vorlage diesem User gehört; fremde IDs liefern "nicht
+  gefunden".
 - **Token-Management**: Soft-Delete via `revoked_at`, optional Ablauf
   via `expires_at`. Verifizierung mit `secrets.compare_digest` gegen
   SHA-256-Hash — der Plaintext liegt nicht in der DB.
-- **Audit**: Jeder Call wird protokolliert; Foreign Keys sind
-  `ON DELETE SET NULL`, damit DSGVO-Löschungen den Trail nicht killen.
-- **Rate-Limits**: Token-Bucket pro Token, Burst-Schutz.
+- **Audit**: Jeder Call wird protokolliert und nach 24 Monaten
+  automatisch gelöscht; Foreign Keys sind `ON DELETE SET NULL`, damit
+  DSGVO-Löschungen den Trail nicht killen.
+- **Rate-Limits**: Feste Zeitfenster pro Token — 60 Anfragen pro Minute,
+  1.000 pro Tag.
 
 ## Kontakt
 

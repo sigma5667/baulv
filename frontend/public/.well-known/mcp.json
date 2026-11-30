@@ -47,7 +47,7 @@
     "enabled": true,
     "scope": "per-tool-call",
     "viewer": "https://baulv.at/app/api-keys",
-    "retention": "unbegrenzt; ON DELETE SET NULL bei User-Löschung (DSGVO Art. 32)"
+    "retention": "24 Monate, danach automatisch gelöscht (täglicher Lauf); ON DELETE SET NULL bei User-Löschung (DSGVO Art. 32)"
   },
   "tools": [
     {
