@@ -4,8 +4,8 @@ Stand 30.11.2026. Alle Werte sind **vorläufig**. BauLV rechnet Wandflächen
 seit diesem Stand an **einer** Stelle (`backend/app/services/abrechnungsregeln.py`);
 „LV berechnen“, „Wandflächen übernehmen“, die Wandberechnungs-Tabelle und
 das Mengenermittlungs-PDF liefern damit dieselbe Zahl. Eine Entscheidung
-ändert genau eine Zahl in dieser Datei (plus den Erklärtext über der
-Wandberechnungs-Tabelle).
+ändert genau eine Zahl in dieser Datei; der Erklärtext über der
+Wandberechnungs-Tabelle liest die Werte automatisch mit.
 
 | # | Regel | Gilt jetzt (aktiv) | Alternative | Unterschied am Beispiel |
 |---|---|---|---|---|

@@ -11,10 +11,9 @@ Die Alternativen, über die noch entschieden werden muss, stehen als
 Kommentar direkt bei der aktiven Regel und als Tabelle in
 ``REGELN_OFFEN.md`` im Repo-Wurzelverzeichnis.
 
-Hinweis für Änderungen: Der Erklärtext über der Wandberechnungs-Tabelle
-(``frontend/src/pages/PlanAnalysisPage.tsx``, "Automatische Berechnung
-nach österreichischen Baustandards …") nennt die Werte im Klartext und
-muss bei einer Änderung mitgezogen werden.
+Der Erklärtext über der Wandberechnungs-Tabelle und die Tooltips dort
+(``frontend/src/pages/PlanAnalysisPage.tsx``) lesen die Werte über
+``GET /api/abrechnungsregeln`` — eine Änderung hier ändert auch den Text.
 """
 
 from __future__ import annotations
