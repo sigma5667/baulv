@@ -362,7 +362,7 @@ export function ApiPricingPage() {
             <ApiFact
               icon={Shield}
               label="Hosting"
-              value="Railway (Datenbank USA) · KI: Anthropic (USA)"
+              value="Railway (Region EU, europe-west4; US-Unternehmen) · KI: Anthropic (USA)"
             />
           </div>
         </div>
