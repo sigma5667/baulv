@@ -48,6 +48,21 @@ export interface AnalyzePlanResult {
   heights_extracted?: number;
   heights_matched?: number;
   rooms_in_project?: number;
+  /** 2026-11 — Schnitt: je erkannter Höhe Zuordnung bzw. Grund.
+   *  Fehlt bei Läufen vor dieser Version. */
+  heights?: SchnittHeightEntry[];
+}
+
+/** Eine vom Schnitt erkannte Raumhöhe und was daraus wurde. */
+export interface SchnittHeightEntry {
+  /** Raumname so, wie die KI ihn im Schnitt gelesen hat. */
+  raumname: string;
+  geschoss: string | null;
+  hoehe_m: number;
+  /** Zugeordnete Räume als "TOP 5 · Wohnen"; leer = nicht übernommen. */
+  zugeordnet: string[];
+  /** Warum nicht zugeordnet (null bei Erfolg). */
+  grund: string | null;
 }
 
 /** 2026-11 — Status eines Analyse-Hintergrund-Jobs

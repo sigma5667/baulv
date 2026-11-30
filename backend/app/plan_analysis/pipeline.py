@@ -63,6 +63,7 @@ from app.config import settings
 from app.db.models.plan import Plan
 from app.db.models.project import Building, Floor, Opening, Room, Unit
 from app.services.floor_covering import normalise_floor_covering
+from app.services.unit_label import room_display, unit_label
 from app.services.wall_calculator import (
     OpeningInput,
     calculate_wall_areas,
@@ -2556,8 +2557,9 @@ async def analyze_schnitt_plan(
         # report so the frontend can show a useful toast instead
         # of a generic 500.
         sanitized = _sanitize_schnitt_heights(all_extracted)
+        heights_report: list[dict] = []
         matched_count = await _apply_schnitt_heights_to_rooms(
-            sanitized, plan.project_id, db
+            sanitized, plan.project_id, db, report=heights_report
         )
 
         # Total room count for the project — for the "X of Y" toast.
@@ -2587,6 +2589,9 @@ async def analyze_schnitt_plan(
             "heights_extracted": len(sanitized),
             "heights_matched": matched_count,
             "rooms_in_project": rooms_in_project,
+            # Je erkannter Höhe: was, wo, welchem Raum zugeordnet bzw.
+            # warum nicht — für die Anzeige "Erkannte Höhen".
+            "heights": heights_report,
             "page_errors": page_errors,
         }
 
@@ -2747,6 +2752,7 @@ async def _apply_schnitt_heights_to_rooms(
     extracted: list[dict],
     project_id: UUID,
     db: AsyncSession,
+    report: list[dict] | None = None,
 ) -> int:
     """Match each extracted Schnitt-room against project rooms and
     write the height back. Returns the count of rooms successfully
@@ -2764,6 +2770,11 @@ async def _apply_schnitt_heights_to_rooms(
     paint the wrong height onto the wrong room. The user sees a
     "X of Y rooms updated" toast and can fill the rest manually
     via the inline-edit cell.
+
+    ``report`` (optional): bekommt je erkannter Höhe einen Eintrag mit
+    Raumname laut Plan, Geschoß, Höhe, den zugeordneten Räumen
+    ("TOP 5 · Wohnen") bzw. dem Grund, warum nicht zugeordnet wurde —
+    damit die Oberfläche zeigen kann, was der Schnitt geliefert hat.
     """
     if not extracted:
         return 0
@@ -2773,7 +2784,7 @@ async def _apply_schnitt_heights_to_rooms(
     # < 50 rooms) so a single round-trip + Python-side matching
     # is cheaper than per-extraction-entry queries.
     stmt = (
-        select(Room, Floor)
+        select(Room, Floor, Unit)
         .join(Unit, Room.unit_id == Unit.id)
         .join(Floor, Unit.floor_id == Floor.id)
         .join(Building, Floor.building_id == Building.id)
@@ -2784,11 +2795,33 @@ async def _apply_schnitt_heights_to_rooms(
     # Build two indexes: (name, floor) → list[Room] and name → list[Room].
     by_name_floor: dict[tuple[str, str], list[Room]] = {}
     by_name: dict[str, list[Room]] = {}
-    for room, floor in rows:
+    display: dict = {}
+    floor_names: dict[str, str] = {}
+    for room, floor, unit in rows:
         nname = _normalise_room_name(room.name)
         nfloor = _normalise_floor_label(floor.name) if floor else ""
         by_name_floor.setdefault((nname, nfloor), []).append(room)
         by_name.setdefault(nname, []).append(room)
+        display[room.id] = room_display(room.name, unit_label(unit.name if unit else None))
+        if floor is not None and floor.name:
+            floor_names.setdefault(nfloor, floor.name)
+
+    def _note(entry: dict, *, rooms: list[Room], reason: str | None) -> None:
+        if report is None:
+            return
+        report.append({
+            "raumname": entry["raumname"],
+            "geschoss": entry.get("geschoss"),
+            "hoehe_m": entry["hoehe_m"],
+            "zugeordnet": [display.get(r.id, r.name) for r in rooms],
+            "grund": reason,
+        })
+
+    def _floor_hint(target_floor: str, raw_floor) -> str:
+        if not target_floor or target_floor in floor_names:
+            return ""
+        vorhanden = ", ".join(sorted(floor_names.values())) or "keine"
+        return f" Geschoß „{raw_floor}“ gibt es im Projekt nicht (vorhanden: {vorhanden})."
 
     matched = 0
     for entry in extracted:
@@ -2809,16 +2842,31 @@ async def _apply_schnitt_heights_to_rooms(
                 "schnitt.match_ambiguous name=%s floor=%s candidates=%d",
                 target_name, target_floor, len(nf_matches),
             )
+            _note(entry, rooms=[], reason=(
+                f"„{entry['raumname']}“ gibt es in diesem Geschoß "
+                f"{len(nf_matches)}× — nicht eindeutig, nicht übernommen."
+            ))
             continue
 
         # Tier 2: name-only match.
+        n_matches: list[Room] = []
         if candidate is None:
             n_matches = by_name.get(target_name, [])
             if len(n_matches) == 1:
                 candidate = n_matches[0]
 
         if candidate is None:
+            if n_matches:
+                reason = (
+                    f"„{entry['raumname']}“ gibt es im Projekt {len(n_matches)}× "
+                    "— nicht eindeutig, nicht übernommen."
+                )
+            else:
+                reason = f"Kein Raum „{entry['raumname']}“ im Projekt."
+            _note(entry, rooms=[], reason=reason + _floor_hint(target_floor, entry.get("geschoss")))
             continue
+
+        _note(entry, rooms=[candidate], reason=None)
 
         # Apply. Source flips to ``schnitt`` so the WallCalc table
         # shows the correct provenance badge.

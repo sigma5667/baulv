@@ -27,6 +27,7 @@ import {
   uploadPlan,
   analyzePlan,
   waitForAnalysis,
+  fetchAnalysisStatus,
   type AnalysisProgressInfo,
   deletePlan,
   fetchPlanDeletionPreview,
@@ -1349,6 +1350,10 @@ function PlanRow({
         </div>
       </div>
 
+      {isSchnitt && plan.analysis_status === "completed" && (
+        <SchnittHeightsPanel planId={plan.id} />
+      )}
+
       {/* Inline error directly under the row that caused it. Stays
           visible even if the top banner is dismissed — the user always
           sees feedback next to the button they clicked. */}
@@ -1369,6 +1374,98 @@ function PlanRow({
         </div>
       )}
     </div>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Erkannte Schnitt-Höhen (2026-11)
+//
+// Zeigt je Höhe, die die KI im Schnitt gefunden hat: Höhe, Geschoß,
+// Raumname laut Plan und welchem Raum sie zugeordnet wurde — oder warum
+// nicht. Lädt erst beim Aufklappen (``GET /plans/{id}/analysis``).
+// ---------------------------------------------------------------------------
+
+function fmtHoehe(m: number): string {
+  return `${m.toFixed(2).replace(".", ",")} m`;
+}
+
+function SchnittHeightsPanel({ planId }: { planId: string }) {
+  const [open, setOpen] = useState(false);
+  const query = useQuery({
+    queryKey: ["plan-analysis", planId],
+    queryFn: () => fetchAnalysisStatus(planId),
+    enabled: open,
+  });
+  const heights = query.data?.result?.heights;
+  const total = heights?.length ?? 0;
+  const matched = heights?.filter((h) => h.zugeordnet.length > 0).length ?? 0;
+
+  return (
+    <details
+      className="border-t px-4 py-2 text-xs"
+      onToggle={(e) => setOpen((e.target as HTMLDetailsElement).open)}
+    >
+      <summary className="cursor-pointer select-none font-medium text-muted-foreground hover:text-foreground">
+        Erkannte Höhen anzeigen
+        {heights && ` (${total} erkannt, ${matched} zugeordnet)`}
+      </summary>
+      <div className="mt-2">
+        {query.isLoading && (
+          <p className="flex items-center gap-1.5 text-muted-foreground">
+            <Loader2 className="h-3 w-3 animate-spin" /> Lade…
+          </p>
+        )}
+        {query.isError && (
+          <p className="text-destructive">{normalizeError(query.error).message}</p>
+        )}
+        {query.data && !heights && (
+          <p className="text-muted-foreground">
+            Für diesen Lauf liegen keine Einzelheiten vor (Analyse vor
+            dieser Version). Zum Anzeigen den Schnitt bitte erneut hochladen
+            und „Höhen extrahieren“.
+          </p>
+        )}
+        {heights && total === 0 && (
+          <p className="text-muted-foreground">
+            Im Schnitt wurde keine Raumhöhe erkannt.
+          </p>
+        )}
+        {heights && total > 0 && (
+          <div className="overflow-x-auto">
+            <table className="w-full text-left">
+              <thead className="text-muted-foreground">
+                <tr>
+                  <th className="py-1 pr-3 font-medium">Höhe</th>
+                  <th className="py-1 pr-3 font-medium">Geschoß</th>
+                  <th className="py-1 pr-3 font-medium">Raum laut Plan</th>
+                  <th className="py-1 font-medium">Zugeordnet / Grund</th>
+                </tr>
+              </thead>
+              <tbody>
+                {heights.map((h, i) => (
+                  <tr key={i} className="border-t align-top">
+                    <td className="py-1 pr-3 tabular-nums">{fmtHoehe(h.hoehe_m)}</td>
+                    <td className="py-1 pr-3">{h.geschoss || "—"}</td>
+                    <td className="py-1 pr-3">{h.raumname}</td>
+                    <td className="py-1">
+                      {h.zugeordnet.length > 0 ? (
+                        <span className="text-green-700">
+                          ✓ {h.zugeordnet.join(", ")}
+                        </span>
+                      ) : (
+                        <span className="text-amber-700">
+                          nicht übernommen — {h.grund}
+                        </span>
+                      )}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </div>
+    </details>
   );
 }
 
