@@ -1401,6 +1401,15 @@ function SchnittHeightsPanel({ planId }: { planId: string }) {
   const total = heights?.length ?? 0;
   const matched = heights?.filter((h) => h.zugeordnet.length > 0).length ?? 0;
   const floorRooms = floors?.reduce((n, f) => n + f.raeume, 0) ?? 0;
+  // Schnitt-Geschoße, deren Höhe als Geschoßhöhe übernommen wurde — Raum-
+  // Zeilen dort sind dann nicht "fehlgeschlagen", sondern erledigt.
+  const normGeschoss = (g: string | null | undefined) =>
+    (g ?? "").toLowerCase().replace(/[\s.]/g, "");
+  const viaGeschoss = new Set(
+    (floors ?? [])
+      .filter((f) => f.grund === null && f.geschoss_projekt !== null)
+      .flatMap((f) => f.geschoss_schnitt.map(normGeschoss)),
+  );
 
   return (
     <details
@@ -1491,6 +1500,10 @@ function SchnittHeightsPanel({ planId }: { planId: string }) {
                       {h.zugeordnet.length > 0 ? (
                         <span className="text-green-700">
                           ✓ {h.zugeordnet.join(", ")}
+                        </span>
+                      ) : h.geschoss && viaGeschoss.has(normGeschoss(h.geschoss)) ? (
+                        <span className="text-muted-foreground">
+                          über Geschoßhöhe übernommen
                         </span>
                       ) : (
                         <span className="text-amber-700">
