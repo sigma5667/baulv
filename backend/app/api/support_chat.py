@@ -43,9 +43,33 @@ logger = logging.getLogger(__name__)
 
 router = APIRouter()
 
-SYSTEM_PROMPT = (
+SYSTEM_PROMPT_TEMPLATE = (
     Path(__file__).parent.parent / "chat" / "prompts" / "support_assistant.txt"
 ).read_text(encoding="utf-8")
+
+# 2026-12 — Schluss-Hinweis folgt dem Warteliste-Schalter: Ist die
+# Warteliste aus (WAITLIST_ENABLED=false → Formular-Endpunkte 503),
+# darf der Bot nicht auf sie verweisen.
+HINT_WAITLIST = (
+    "Wenn Sie BauLV testen möchten, tragen Sie sich unten auf dieser "
+    "Seite in die Warteliste ein."
+)
+HINT_CONTACT = (
+    "Wenn Sie BauLV testen möchten, nehmen Sie bitte Kontakt über das "
+    "Impressum auf (baulv.at/impressum)."
+)
+
+
+def system_prompt(waitlist_enabled: bool | None = None) -> str:
+    """System-Prompt mit dem passenden Schluss-Hinweis."""
+    if waitlist_enabled is None:
+        waitlist_enabled = bool(settings.waitlist_enabled)
+    hint = HINT_WAITLIST if waitlist_enabled else HINT_CONTACT
+    return SYSTEM_PROMPT_TEMPLATE.replace("{SCHLUSS_HINWEIS}", hint)
+
+
+# Für Tests/Tools: Fassung mit dem aktuellen Standard (Warteliste AUS).
+SYSTEM_PROMPT = system_prompt(False)
 
 # Model used for the support chat. Kept as a module-level constant
 # so a swap is a one-line diff and it's visible in every log line.
@@ -123,9 +147,16 @@ MAX_HISTORY_MESSAGE_CHARS = 1000
 # ~80 Wörter Zielwert (Prompt); 350 Tokens lassen Luft ohne Abschneiden.
 MAX_REPLY_TOKENS = 350
 
-# AI Act Art. 50: der erste Beitrag des Bots im Gespräch weist ihn als
-# KI aus — im Code erzwungen, nicht nur im Prompt verlangt.
+# AI Act Art. 50: Das Chatfenster weist den Bot dauerhaft als KI aus
+# (Kopfzeile "KI-Assistent · automatische Antworten" + Begrüßung "Ich
+# bin der KI-Assistent von BauLV — Sie schreiben mit einem KI-System").
+# 2026-12: Die erste Antwort wiederholt das NICHT mehr (vorher doppelt).
+# Schreibt das Modell den Satz trotzdem an den Anfang, wird er entfernt.
+# Die Begrüßung im Widget ist per Test festgenagelt.
 AI_DISCLOSURE = "Ich bin ein KI-Assistent."
+_LEADING_DISCLOSURE_RE = re.compile(
+    r"^\s*Ich bin (?:ein|der) KI-Assistent(?: von BauLV)?[.!]?\s*"
+)
 _MARKDOWN_RE = re.compile(r"\*\*|__|^#{1,6}\s*|`", re.MULTILINE)
 
 
@@ -134,11 +165,14 @@ def finalize_reply(reply: str, *, first_reply: bool) -> str:
 
     * Das Widget zeigt reinen Text: Markdown-Zeichen würden wörtlich als
       Sternchen/Rauten erscheinen und werden entfernt.
-    * Erste Antwort im Gespräch beginnt immer mit dem KI-Hinweis.
+    * Erste Antwort: ein vom Modell vorangestellter KI-Satz wird
+      entfernt — das Widget hat den Hinweis schon gezeigt.
     """
     out = _MARKDOWN_RE.sub("", reply).strip()
-    if first_reply and not out.startswith("Ich bin ein KI-Assistent"):
-        out = f"{AI_DISCLOSURE} {out}"
+    if first_reply:
+        stripped = _LEADING_DISCLOSURE_RE.sub("", out, count=1).strip()
+        if stripped:
+            out = stripped
     return out
 
 
@@ -258,10 +292,11 @@ async def support_chat(
         # requests, so we pay full cost once per 5-minute TTL and read
         # from cache after that (~90 % cheaper). Required shape for
         # cache_control is a list of text blocks, not a bare string.
+        prompt_text = system_prompt()
         system_blocks = [
             {
                 "type": "text",
-                "text": SYSTEM_PROMPT,
+                "text": prompt_text,
                 "cache_control": {"type": "ephemeral"},
             }
         ]
@@ -270,7 +305,7 @@ async def support_chat(
         logger.info(
             "support_chat.calling_claude model=%s system_prompt_chars=%d first_user_msg_chars=%d",
             SUPPORT_CHAT_MODEL,
-            len(SYSTEM_PROMPT),
+            len(prompt_text),
             len(payload.messages[-1].content),
         )
 

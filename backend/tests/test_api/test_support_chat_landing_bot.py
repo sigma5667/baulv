@@ -12,21 +12,67 @@ from pathlib import Path
 
 import pytest
 
-from app.api.support_chat import AI_DISCLOSURE, SYSTEM_PROMPT, finalize_reply
+from app.api.support_chat import (
+    HINT_CONTACT,
+    HINT_WAITLIST,
+    SYSTEM_PROMPT,
+    finalize_reply,
+    system_prompt,
+)
 
 PROMPTS = Path(__file__).resolve().parents[2] / "app" / "chat" / "prompts"
 
 
 # --- Antwort-Aufbereitung --------------------------------------------------
 
-def test_first_reply_always_starts_with_ai_disclosure():
-    out = finalize_reply("Das ist nicht mein Thema. Ich bin ein KI-Assistent.", first_reply=True)
-    assert out.startswith(AI_DISCLOSURE)
+# 2026-12 (Block D3) — KI-Hinweis nur noch einmal: im Widget (Kopfzeile +
+# Begrüßung). Die erste Antwort wiederholt ihn nicht mehr.
+
+WIDGET = Path(__file__).resolve().parents[3] / "frontend" / "src" / "components" / "SupportChat.tsx"
 
 
-def test_disclosure_not_doubled_when_model_already_starts_with_it():
-    out = finalize_reply("Ich bin ein KI-Assistent. BauLV liest Grundrisse.", first_reply=True)
-    assert out.count("KI-Assistent") == 1
+def test_first_reply_is_not_prefixed_anymore():
+    assert finalize_reply("BauLV liest Grundrisse.", first_reply=True) == "BauLV liest Grundrisse."
+
+
+@pytest.mark.parametrize("raw", [
+    "Ich bin ein KI-Assistent. BauLV liest Grundrisse.",
+    "Ich bin der KI-Assistent von BauLV. BauLV liest Grundrisse.",
+])
+def test_model_written_disclosure_is_removed_from_first_reply(raw):
+    assert finalize_reply(raw, first_reply=True) == "BauLV liest Grundrisse."
+
+
+def test_widget_still_discloses_ai_in_greeting_and_header():
+    """AI Act Art. 50 — der Hinweis steht jetzt nur im Widget; der darf
+    nicht still verschwinden."""
+    src = WIDGET.read_text(encoding="utf-8")
+    assert "Sie schreiben mit einem KI-System, nicht mit einem Menschen" in src
+    assert "KI-Assistent · automatische Antworten" in src
+
+
+def test_prompt_does_not_ask_for_disclosure_sentence_anymore():
+    assert "beginnt mit dem Satz" not in SYSTEM_PROMPT
+    assert "Wiederhole das nicht" in SYSTEM_PROMPT
+
+
+# 2026-12 (Block D2) — Schluss-Hinweis folgt WAITLIST_ENABLED.
+
+def test_waitlist_hint_only_when_waitlist_enabled():
+    on = system_prompt(True)
+    off = system_prompt(False)
+    assert HINT_WAITLIST in on and HINT_CONTACT not in on
+    assert HINT_CONTACT in off and "Warteliste" not in off
+    assert "{SCHLUSS_HINWEIS}" not in on + off
+
+
+def test_system_prompt_reads_setting(monkeypatch):
+    from app.config import settings
+
+    monkeypatch.setattr(settings, "waitlist_enabled", False)
+    assert HINT_CONTACT in system_prompt()
+    monkeypatch.setattr(settings, "waitlist_enabled", True)
+    assert HINT_WAITLIST in system_prompt()
 
 
 def test_later_replies_are_not_prefixed():
@@ -50,9 +96,7 @@ def test_prompt_has_no_prices_or_plan_names():
 
 def test_prompt_contains_required_statements():
     for needle in (
-        "Ich bin ein KI-Assistent.",
         "BauLV ist in der Testphase, der Test ist kostenlos. Preise stehen noch nicht fest.",
-        "Warteliste",
         "baulv.at/datenschutz",
         "baulv.at/impressum",
         "Das kann ich nicht sicher sagen.",
