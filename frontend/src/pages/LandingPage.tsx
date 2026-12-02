@@ -622,7 +622,7 @@ export function LandingPage() {
                     <img src="/landing/plananalyse.webp" width={1800} height={1319} alt="BauLV Plananalyse: hochgeladener Grundriss und Liste der erkannten Räume" />
                   </figure>
                   <figure className="sheet sheet--near plane" data-depth="1">
-                    <img src="/landing/raeume.webp" width={1800} height={1268} alt="Tabelle der aus dem Plan erkannten Räume mit Fläche, Umfang und Raumhöhe" />
+                    <img src="/landing/raeume.webp" width={1568} height={586} alt="Tabelle der aus dem Plan erkannten Räume mit Wohnung (TOP), Fläche, Umfang und Raumhöhe" />
                   </figure>
                   <a className="brand" href="/">
                     <img src="/icons/icon.svg" width={30} height={30} alt="" />
@@ -642,7 +642,7 @@ export function LandingPage() {
                     <img src="/landing/lv.webp" width={1800} height={745} alt="BauLV Leistungsverzeichnis Malerarbeiten mit drei Positionen und Mengen" />
                   </figure>
                   <figure className="sheet sheet--near plane" data-depth="1">
-                    <img src="/landing/nachweis.webp" width={1800} height={1342} alt="Aufgeklappte LV-Position mit Berechnungsnachweis je Raum" />
+                    <img src="/landing/nachweis.webp" width={1513} height={784} alt="Aufgeklappte LV-Position mit Berechnungsnachweis je Raum, Räume als „TOP · Raum“" />
                   </figure>
                   <a className="login" href="/login">Anmelden</a>
                   <div className="copy" data-sc-cue="0 0.82 0 0.12">
@@ -781,7 +781,7 @@ export function LandingPage() {
               <div className="half">
                 <div className="pad">
                   <figure className="sheet" data-sc-reveal="down" data-sc-reveal-at="0.12 0.55">
-                    <img src="/landing/nachweis.webp" width={1800} height={1342} alt="LV-Position Wandbeschichtung mit aufgeklapptem Berechnungsnachweis" />
+                    <img src="/landing/nachweis.webp" width={1513} height={784} alt="LV-Position Wandbeschichtung mit aufgeklapptem Berechnungsnachweis" />
                   </figure>
                   <div className="copy" data-sc-cue="0.3 0.94 0.15 0.1">
                     <p className="label">Heraus</p>
