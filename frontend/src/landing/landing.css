@@ -142,8 +142,6 @@
   .net { display: flex; justify-content: space-between; align-items: baseline; padding-top: 12px; border-top: 2px solid var(--sc-ink); font-weight: 600; font-size: var(--sc-t-lg); }
   .net .res { color: var(--sc-accent); }
   .peak .side--lv .copy { position: absolute; left: 0; right: 0; bottom: 0; display: grid; gap: var(--sc-3); }
-  .inapp { margin: 0; border-radius: 8px; overflow: hidden; background: #fff; box-shadow: var(--sc-e2), 0 0 0 1px var(--rule); }
-  .inapp img { display: block; width: 100%; height: auto; max-height: 24svh; object-fit: cover; object-position: top; }
 
   /* ---------- act 4: pruefen (flow, interactive) ---------- */
   .check { position: relative; display: grid; grid-template-columns: 1fr 1fr; }
