@@ -36,7 +36,9 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.auth import register
-from app.api.stripe_api import create_checkout_session
+from app.api.stripe_api import CheckoutDetails, create_checkout_session
+
+_DETAILS = CheckoutDetails(company_name="Checkout GmbH", vat_id="ATU12345678")
 from app.db.models.consent import (
     EVENT_BUSINESS_STATUS_CONFIRMED,
     EVENT_REGISTRATION,
@@ -216,6 +218,17 @@ def stub_stripe(monkeypatch):
         "app.api.stripe_api.stripe.checkout.Session.create",
         _fake_session_create,
     )
+    # 2026-12 — B2B-Daten am Stripe-Kunden (Name, UID) — gemockt.
+    monkeypatch.setattr(
+        "app.api.stripe_api.stripe.Customer.modify", lambda *a, **k: None
+    )
+    monkeypatch.setattr(
+        "app.api.stripe_api.stripe.Customer.list_tax_ids",
+        lambda *a, **k: {"data": []},
+    )
+    monkeypatch.setattr(
+        "app.api.stripe_api.stripe.Customer.create_tax_id", lambda *a, **k: None
+    )
     # Stripe.Customer.create wird über _ensure_stripe_customer
     # aufgerufen wenn der User noch keine stripe_customer_id hat.
     # Wir geben dem Test-User direkt eine, damit der Pfad nicht
@@ -282,6 +295,7 @@ async def test_checkout_rejects_grandfathered_user(
         await create_checkout_session(
             plan="pro",
             request=_mock_request(),
+            details=_DETAILS,
             user=user,
             db=db_session,
         )
@@ -316,6 +330,7 @@ async def test_checkout_rejects_stale_business_terms_version(
         await create_checkout_session(
             plan="pro",
             request=_mock_request(),
+            details=_DETAILS,
             user=user,
             db=db_session,
         )
@@ -338,6 +353,7 @@ async def test_checkout_success_writes_fresh_business_snapshot(
     response = await create_checkout_session(
         plan="pro",
         request=_mock_request(ip="198.51.100.55", user_agent="ua/checkout"),
+        details=_DETAILS,
         user=user,
         db=db_session,
     )

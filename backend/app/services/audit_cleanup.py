@@ -159,6 +159,10 @@ async def run_all_cleanups(db: AsyncSession | None = None) -> CleanupResult:
             from app.services.plan_access import expire_manual_plans
 
             await expire_manual_plans(session)
+            # 2026-12 — §132-BAO-Zuordnungen nach Ablauf der 7 Jahre.
+            from app.services.dsgvo import purge_expired_billing_retention
+
+            await purge_expired_billing_retention(session)
             if own_session:
                 await session.commit()
         except Exception:

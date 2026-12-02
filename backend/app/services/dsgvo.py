@@ -39,6 +39,7 @@ from __future__ import annotations
 
 import logging
 import shutil
+from datetime import date, datetime, timezone
 from typing import Any
 from uuid import UUID
 
@@ -48,6 +49,7 @@ from sqlalchemy.orm import selectinload
 
 from app.config import settings
 from app.db.models.audit import AuditLogEntry
+from app.db.models.billing import BillingRetention
 from app.db.models.calculation import Berechnungsnachweis
 from app.db.models.chat import ChatMessage, ChatSession
 from app.db.models.lv import Leistungsgruppe, Leistungsverzeichnis, Position
@@ -106,6 +108,13 @@ def _user_dict(user: User) -> dict[str, Any]:
             "subscription_plan": user.subscription_plan,
             "stripe_customer_id": user.stripe_customer_id,
             "stripe_subscription_id": user.stripe_subscription_id,
+            # 2026-12 — Abo-/Zugangsdaten (Block A/B)
+            "stripe_subscription_status": user.stripe_subscription_status,
+            "vat_id": user.vat_id,
+            "trial_ends_at": user.trial_ends_at,
+            "manual_plan": user.manual_plan,
+            "manual_paid_until": user.manual_paid_until,
+            "manual_plan_note": user.manual_plan_note,
             "marketing_email_opt_in": user.marketing_email_opt_in,
             "created_at": user.created_at,
             "updated_at": user.updated_at,
@@ -654,6 +663,12 @@ async def build_export_zip(user: User, db: AsyncSession) -> tuple[bytes, int]:
 def _cancel_stripe_subscription(user: User) -> None:
     """Best-effort cancellation of the user's Stripe subscription.
 
+    2026-12 (§132 BAO): Der Stripe-KUNDE wird NICHT mehr gelöscht —
+    nur das Abo gekündigt. Rechnungen und Kundendatensatz bei Stripe
+    unterliegen der 7-jährigen Aufbewahrungspflicht (Art. 17 Abs. 3
+    lit. b DSGVO). Die Zuordnung zum gelöschten Konto hält
+    ``_retain_billing_link`` in ``billing_retention``.
+
     Failures are logged but must not block deletion: DSGVO Art. 17 gives
     the user an unconditional right to erasure on the grounds that they
     withdraw consent. If Stripe is offline, the worst case is a dangling
@@ -661,8 +676,7 @@ def _cancel_stripe_subscription(user: User) -> None:
     deleted customer — that's a billing problem, not a compliance one.
     """
     sub_id = user.stripe_subscription_id
-    customer_id = user.stripe_customer_id
-    if not sub_id and not customer_id:
+    if not sub_id:
         return
 
     try:
@@ -684,17 +698,51 @@ def _cancel_stripe_subscription(user: User) -> None:
                     e,
                 )
 
-        if customer_id:
-            try:
-                stripe.Customer.delete(customer_id)
-            except Exception as e:  # noqa: BLE001
-                logger.warning(
-                    "Stripe customer delete failed for user %s: %s",
-                    user.id,
-                    e,
-                )
     except Exception as e:  # noqa: BLE001
         logger.warning("Stripe teardown failed for user %s: %s", user.id, e)
+
+
+BAO_RETENTION_YEARS = 7
+
+
+def bao_retain_until(deleted_at: datetime) -> date:
+    """§132 BAO: 7 Jahre ab Ende des Kalenderjahres der Löschung."""
+    return date(deleted_at.year + BAO_RETENTION_YEARS, 12, 31)
+
+
+async def _retain_billing_link(user: User, db: AsyncSession) -> None:
+    """Zuordnung frühere Konto-ID ↔ Stripe-Kunde aufbewahren (§132 BAO).
+
+    Nur wenn es einen Stripe-Kunden gibt. Keine E-Mail, kein Name — die
+    Stammdaten für die Rechnung liegen bei Stripe.
+    """
+    if not user.stripe_customer_id:
+        return
+    now = datetime.now(timezone.utc)
+    db.add(
+        BillingRetention(
+            former_user_id=user.id,
+            stripe_customer_id=user.stripe_customer_id,
+            stripe_subscription_id=user.stripe_subscription_id,
+            last_plan=user.subscription_plan,
+            account_deleted_at=now,
+            retain_until=bao_retain_until(now),
+        )
+    )
+    await db.flush()
+
+
+async def purge_expired_billing_retention(
+    db: AsyncSession, today: date | None = None
+) -> int:
+    """Nachtlauf: Zuordnungen nach Ablauf der Frist löschen."""
+    from sqlalchemy import delete as sql_delete
+
+    today = today or datetime.now(timezone.utc).date()
+    result = await db.execute(
+        sql_delete(BillingRetention).where(BillingRetention.retain_until < today)
+    )
+    return int(result.rowcount or 0)
 
 
 def remove_project_upload_dir(project_id: UUID) -> bool:
@@ -779,6 +827,7 @@ async def delete_user_account(user: User, db: AsyncSession) -> None:
     from sqlalchemy import delete as sql_delete
 
     _cancel_stripe_subscription(user)
+    await _retain_billing_link(user, db)
     await _delete_user_plan_files(user, db)
 
     # Pull the project IDs before the cascade so we can clean up chat

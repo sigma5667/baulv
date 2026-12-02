@@ -9,6 +9,7 @@ import {
   Mail,
 } from "lucide-react";
 import { useAuth } from "../hooks/useAuth";
+import { PLAN_LABELS } from "../types/user";
 import { createCheckoutSession, createPortalSession } from "../api/stripe";
 import { normalizeError } from "../lib/errors";
 
@@ -108,6 +109,15 @@ export function SubscriptionPage() {
     Record<string, boolean>
   >({});
 
+  // 2026-12 — B2B-Pflichtangaben für den Checkout (an Stripe
+  // übergeben, erscheinen auf der Rechnung). UID nur weglassbar, wenn
+  // ausdrücklich "keine UID" angehakt ist (z. B. Kleinunternehmer).
+  const [companyName, setCompanyName] = useState(user?.company_name ?? "");
+  const [vatId, setVatId] = useState("");
+  const [noVatId, setNoVatId] = useState(false);
+  const b2bComplete =
+    companyName.trim().length >= 2 && (noVatId || vatId.trim().length > 0);
+
   const success = searchParams.get("success") === "true";
   const canceled = searchParams.get("canceled") === "true";
 
@@ -123,7 +133,11 @@ export function SubscriptionPage() {
     setLoadingPlan(planId);
     setCheckoutState({ kind: "idle" });
     try {
-      const { checkout_url } = await createCheckoutSession(planId);
+      const { checkout_url } = await createCheckoutSession(planId, {
+        company_name: companyName.trim(),
+        vat_id: noVatId ? null : vatId.trim() || null,
+        no_vat_id: noVatId,
+      });
       window.location.href = checkout_url;
     } catch (err) {
       const norm = normalizeError(err);
@@ -162,6 +176,23 @@ export function SubscriptionPage() {
   };
 
   const currentPlan = user?.subscription_plan ?? "free";
+  // Während des Tests (oder ohne Plan) ist keine Karte "gebucht" —
+  // sonst könnte man Pro im Test nicht kaufen.
+  const hasBookedPlan =
+    user?.plan_source === "manual" ||
+    user?.plan_source === "stripe" ||
+    user?.plan_source === "bestand";
+  const sourceNote =
+    user?.plan_source === "trial" && user.trial_ends_at
+      ? `Testzeitraum bis ${new Date(
+          new Date(user.trial_ends_at).getTime() - 1,
+        ).toLocaleDateString("de-AT", { timeZone: "Europe/Vienna" })}`
+      : user?.plan_source === "manual" && user.paid_until
+        ? `per Rechnung, bezahlt bis ${user.paid_until
+            .split("-")
+            .reverse()
+            .join(".")}`
+        : null;
 
   return (
     <div className="p-6">
@@ -240,8 +271,11 @@ export function SubscriptionPage() {
           <div>
             <p className="text-sm text-muted-foreground">Aktueller Plan</p>
             <p className="text-lg font-semibold">
-              {PLANS.find((p) => p.id === currentPlan)?.name ?? "Basis"}
+              {PLAN_LABELS[currentPlan] ?? currentPlan}
             </p>
+            {sourceNote && (
+              <p className="text-xs text-muted-foreground">{sourceNote}</p>
+            )}
           </div>
           {user?.stripe_customer_id && (
             <button
@@ -255,10 +289,54 @@ export function SubscriptionPage() {
         </div>
       </div>
 
+      {/* 2026-12 — B2B-Angaben für den Kauf */}
+      <div className="mb-8 rounded-lg border bg-card p-5">
+        <p className="mb-1 text-sm font-medium">Rechnungsangaben (Pflicht)</p>
+        <p className="mb-4 text-xs text-muted-foreground">
+          BauLV wird nur an Unternehmen verkauft. Firmenname und UID-Nummer
+          werden an unseren Zahlungsdienstleister Stripe übergeben und
+          erscheinen auf der Rechnung. Die Rechnungsadresse fragt Stripe im
+          nächsten Schritt ab.
+        </p>
+        <div className="grid gap-4 md:grid-cols-2">
+          <label className="flex flex-col gap-1 text-sm">
+            <span className="text-xs text-muted-foreground">Firmenname</span>
+            <input
+              value={companyName}
+              maxLength={255}
+              onChange={(e) => setCompanyName(e.target.value)}
+              className="rounded-md border px-3 py-2"
+              autoComplete="organization"
+            />
+          </label>
+          <label className="flex flex-col gap-1 text-sm">
+            <span className="text-xs text-muted-foreground">
+              UID-Nummer (z. B. ATU12345678)
+            </span>
+            <input
+              value={vatId}
+              maxLength={30}
+              disabled={noVatId}
+              onChange={(e) => setVatId(e.target.value)}
+              className="rounded-md border px-3 py-2 disabled:opacity-50"
+            />
+          </label>
+        </div>
+        <label className="mt-3 flex items-center gap-2 text-xs text-muted-foreground">
+          <input
+            type="checkbox"
+            checked={noVatId}
+            onChange={(e) => setNoVatId(e.target.checked)}
+            className="h-4 w-4 rounded"
+          />
+          Unser Unternehmen hat keine UID-Nummer (z. B. Kleinunternehmer).
+        </label>
+      </div>
+
       {/* Plan cards */}
       <div className="grid gap-6 md:grid-cols-3">
         {PLANS.map((plan) => {
-          const isCurrent = plan.id === currentPlan;
+          const isCurrent = hasBookedPlan && plan.id === currentPlan;
           return (
             <div
               key={plan.id}
@@ -346,7 +424,8 @@ export function SubscriptionPage() {
                     onClick={() => handleCheckout(plan.id)}
                     disabled={
                       loadingPlan === plan.id ||
-                      !(businessConfirmed[plan.id] ?? false)
+                      !(businessConfirmed[plan.id] ?? false) ||
+                      !b2bComplete
                     }
                     className="flex w-full items-center justify-center gap-2 rounded-md bg-primary px-4 py-2.5 text-sm font-medium text-primary-foreground hover:bg-primary/90 disabled:cursor-not-allowed disabled:opacity-50"
                   >

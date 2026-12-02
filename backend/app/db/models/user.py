@@ -46,6 +46,16 @@ class User(Base):
     )
     stripe_customer_id: Mapped[str | None] = mapped_column(String(255))
     stripe_subscription_id: Mapped[str | None] = mapped_column(String(255))
+    # 2026-12 — Stripe-Abo-Status ("active", "past_due", "unpaid",
+    # "canceled", …) und Zeitpunkt des Events, das ihn gesetzt hat
+    # (ältere, verspätet zugestellte Events werden ignoriert).
+    stripe_subscription_status: Mapped[str | None] = mapped_column(String(30))
+    stripe_status_updated_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+    # 2026-12 — UID-Nummer (B2B, Rechnung/Reverse Charge), im Checkout
+    # abgefragt und an Stripe übergeben.
+    vat_id: Mapped[str | None] = mapped_column(String(20))
     # DSGVO-compliant opt-in for marketing email. Defaults to False so
     # accounts start with no consent — required under Art. 7 DSGVO.
     marketing_email_opt_in: Mapped[bool] = mapped_column(Boolean, default=False)

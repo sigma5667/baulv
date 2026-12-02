@@ -72,6 +72,11 @@ class Settings(BaseSettings):
     stripe_webhook_secret: str = ""
     stripe_price_basis: str = ""
     stripe_price_pro: str = ""
+    # 2026-12 - Abo "past_due" (Stripe zieht nach Fehlschlag noch ein):
+    # true = Zugang bleibt, bis Stripe aufgibt (unpaid/canceled), false =
+    # sofort "free". Wann Stripe aufgibt, steht im Stripe-Dashboard
+    # (Billing -> Manage failed payments).
+    stripe_past_due_keeps_access: bool = True
 
     # Beta / tester override — when true, EVERY authenticated user
     # gets Pro-level features regardless of their subscription_plan
