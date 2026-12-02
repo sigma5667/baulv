@@ -13,6 +13,7 @@ import {
   Trash2,
 } from "lucide-react";
 import { fetchProjects, createProject, deleteProject } from "../api/projects";
+import { normalizeError } from "../lib/errors";
 import type { Project, ProjectCreate } from "../types/project";
 import { DeleteConfirmModal } from "../components/DeleteConfirmModal";
 import { useToast } from "../components/Toast";
@@ -56,8 +57,16 @@ export function DashboardPage() {
           : "Projekt wurde angelegt.",
       );
     },
-    onError: () => {
-      toast.error("Anlegen fehlgeschlagen. Bitte versuchen Sie es erneut.");
+    onError: (err) => {
+      // 2026-12 — Projektlimit (403) mit der Server-Meldung zeigen
+      // ("Ihr Frei-Plan erlaubt maximal 1 Projekt …"), statt so zu
+      // tun, als hätte ein erneuter Versuch Aussicht auf Erfolg.
+      const norm = normalizeError(err);
+      toast.error(
+        norm.status === 403
+          ? norm.message
+          : "Anlegen fehlgeschlagen. Bitte versuchen Sie es erneut.",
+      );
     },
   });
 
