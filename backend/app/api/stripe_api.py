@@ -206,7 +206,8 @@ async def stripe_webhook(request: Request, db: AsyncSession = Depends(get_db)):
         result = await db.execute(select(User).where(User.stripe_customer_id == customer_id))
         user = result.scalars().first()
         if user:
-            user.subscription_plan = "basis"
+            # 2026-12 — nach Abo-Ende "free", nicht mehr Gratis-"basis".
+            user.subscription_plan = "free"
             user.stripe_subscription_id = None
             await db.flush()
 

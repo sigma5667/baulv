@@ -1,4 +1,4 @@
-from datetime import datetime
+from datetime import date, datetime
 from typing import Any
 from uuid import UUID
 
@@ -97,7 +97,14 @@ class UserResponse(BaseModel):
     # ausspielen zu muessen.
     role: str | None = None
     has_logo: bool = False
+    # 2026-12 — wirksamer Plan (siehe ``subscriptions.plan_status``)
+    # plus Quelle: "manual" | "stripe" | "bestand" | "trial" | "free".
+    # ``trial_ends_at`` auch nach Ablauf gesetzt (SPA zeigt "Test
+    # beendet"); ``paid_until`` nur bei aktiver Freischaltung von Hand.
     subscription_plan: str
+    plan_source: str = "free"
+    trial_ends_at: datetime | None = None
+    paid_until: date | None = None
     stripe_customer_id: str | None
     marketing_email_opt_in: bool
     # v23.2 — DSGVO Art. 7 evidence trail. ``accepted_*`` is what the

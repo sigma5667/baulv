@@ -12,7 +12,7 @@ from app.db.models.project import Building, Floor, Project, Room, Unit
 from app.db.models.user import User
 from app.schemas.project import ProjectCreate, ProjectUpdate, ProjectResponse
 from app.auth import get_current_user
-from app.subscriptions import check_project_limit
+from app.subscriptions import check_project_limit, effective_plan, project_limit_message
 from app.services import analytics as analytics_service
 from app.db.models.analytics import EVENT_PROJECT_CREATED
 from app.export.mengenermittlung_pdf import export_mengenermittlung_pdf
@@ -50,11 +50,9 @@ async def create_project(
     )
     current_count = count_result.scalar() or 0
 
-    if not check_project_limit(user.subscription_plan, current_count):
-        raise HTTPException(
-            403,
-            f"Projektlimit erreicht. Ihr {user.subscription_plan.title()}-Plan erlaubt maximal {current_count} Projekte. Bitte upgraden Sie Ihr Abonnement.",
-        )
+    plan = effective_plan(user)
+    if not check_project_limit(plan, current_count):
+        raise HTTPException(403, project_limit_message(plan))
 
     project = Project(user_id=user.id, **data.model_dump())
     db.add(project)

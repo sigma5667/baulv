@@ -152,6 +152,13 @@ async def run_all_cleanups(db: AsyncSession | None = None) -> CleanupResult:
             # Audit 2026-11 — alte Kostenbremsen-Zählerstände (keine
             # personenbezogenen Nutzdaten, nur Zahlen pro Tag).
             await usage_counter.purge_older_than(session)
+            # 2026-12 — abgelaufene Freischaltungen von Hand aufräumen
+            # (Audit-Eintrag "plan.manual_expired" je Konto). Der
+            # wirksame Plan fällt schon vorher zurück; das hier ist nur
+            # Protokoll + Aufräumen.
+            from app.services.plan_access import expire_manual_plans
+
+            await expire_manual_plans(session)
             if own_session:
                 await session.commit()
         except Exception:

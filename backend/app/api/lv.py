@@ -30,7 +30,7 @@ from app.export.xlsx_exporter import export_lv_xlsx
 from app.export.pdf_exporter import export_lv_pdf
 from app.auth import get_current_user
 from app.api.ownership import verify_project_owner, verify_lv_owner
-from app.subscriptions import require_feature, has_feature
+from app.subscriptions import effective_plan, require_feature, has_feature
 from app.services import analytics as analytics_service
 from app.db.models.analytics import (
     EVENT_LV_CREATED as ANALYTICS_EVENT_LV_CREATED,
@@ -1084,7 +1084,7 @@ async def export_lv(
     await verify_lv_owner(lv_id, user, db)
     if format == "xlsx":
         # Excel remains Pro-only, matching ``FEATURE_REQUIREMENTS``.
-        if not has_feature(user.subscription_plan, "excel_export"):
+        if not has_feature(effective_plan(user), "excel_export"):
             raise HTTPException(
                 status_code=403,
                 detail=(

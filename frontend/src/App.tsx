@@ -32,6 +32,7 @@ import { DevelopersPage } from "./pages/DevelopersPage";
 import { PrivacySettingsPage } from "./pages/PrivacySettingsPage";
 import { AdminAnalyticsPage } from "./pages/AdminAnalyticsPage";
 import { WartelisteAdminPage } from "./pages/WartelisteAdminPage";
+import { AdminKundenPage } from "./pages/AdminKundenPage";
 
 function AuthenticatedApp() {
   return (
@@ -66,6 +67,8 @@ function AuthenticatedApp() {
             path="/admin/warteliste"
             element={<WartelisteAdminPage />}
           />
+          {/* 2026-12 — Kunden + Freischaltung von Hand (nur Admins). */}
+          <Route path="/admin/kunden" element={<AdminKundenPage />} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
       </AppShell>

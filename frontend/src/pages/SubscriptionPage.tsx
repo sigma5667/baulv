@@ -161,7 +161,7 @@ export function SubscriptionPage() {
     }
   };
 
-  const currentPlan = user?.subscription_plan ?? "basis";
+  const currentPlan = user?.subscription_plan ?? "free";
 
   return (
     <div className="p-6">

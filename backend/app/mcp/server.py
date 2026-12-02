@@ -115,7 +115,13 @@ from app.rate_limit import RateLimitExceeded, get_limiter
 from app.schemas.lv import LVCreate, LVUpdate, PositionUpdate
 from app.schemas.project import ProjectCreate, ProjectUpdate
 from app.schemas.template import LVFromTemplateRequest, TemplateCreateFromLV
-from app.subscriptions import FEATURE_REQUIREMENTS, check_project_limit, has_feature
+from app.subscriptions import (
+    FEATURE_REQUIREMENTS,
+    check_project_limit,
+    effective_plan,
+    has_feature,
+    project_limit_message,
+)
 
 
 logger = logging.getLogger(__name__)
@@ -1186,13 +1192,9 @@ async def _tool_create_project(
         select(func.count(Project.id)).where(Project.user_id == user.id)
     )
     current_count = count_result.scalar() or 0
-    if not check_project_limit(user.subscription_plan, current_count):
-        raise HTTPException(
-            403,
-            f"Projektlimit erreicht. Ihr {user.subscription_plan.title()}-"
-            f"Plan erlaubt maximal {current_count} Projekte. Bitte "
-            f"upgraden Sie Ihr Abonnement.",
-        )
+    plan = effective_plan(user)
+    if not check_project_limit(plan, current_count):
+        raise HTTPException(403, project_limit_message(plan))
 
     project = Project(user_id=user.id, **data.model_dump())
     db.add(project)
@@ -1671,7 +1673,7 @@ async def call_tool(
                 audit_result = RESULT_ERROR
                 audit_error = "user_not_found"
             elif name in _WRITE_TOOLS and not has_feature(
-                user.subscription_plan, "api_write_tools"
+                effective_plan(user), "api_write_tools"
             ):
                 plan_needed = FEATURE_REQUIREMENTS["api_write_tools"]
                 response = _err(

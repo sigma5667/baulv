@@ -104,7 +104,13 @@ from app.legal_versions import (
     TERMS_VERSION,
 )
 from app.config import settings
-from app.subscriptions import BETA_PROJECT_LIMIT_SENTINEL, get_feature_matrix
+from app.subscriptions import (
+    BETA_PROJECT_LIMIT_SENTINEL,
+    PROJECT_LIMITS,
+    get_feature_matrix,
+    plan_status,
+    trial_end_for_new_account,
+)
 from app import auth_rate_limit
 
 logger = logging.getLogger(__name__)
@@ -274,6 +280,11 @@ def _user_response(user: User) -> UserResponse:
     Centralising the construction here keeps every endpoint in
     lock-step — adding a new field later is one diff, not five.
     """
+    # 2026-12 — ``subscription_plan`` ist jetzt der WIRKSAME Plan
+    # (von Hand / Stripe / Bestand / Test / free), nicht mehr nur die
+    # Spalte. Quelle + Daten dazu, damit die SPA "Test endet am …"
+    # anzeigen kann.
+    status = plan_status(user)
     return UserResponse(
         id=user.id,
         email=user.email,
@@ -284,7 +295,10 @@ def _user_response(user: User) -> UserResponse:
         # den Server-Pfad sehen muss (Pfad bleibt serverseitig).
         role=user.role,
         has_logo=user.logo_path is not None,
-        subscription_plan=user.subscription_plan,
+        subscription_plan=status.plan,
+        plan_source=status.source,
+        trial_ends_at=status.trial_ends_at,
+        paid_until=status.paid_until if status.manual_active else None,
         stripe_customer_id=user.stripe_customer_id,
         marketing_email_opt_in=user.marketing_email_opt_in,
         accepted_privacy_version=user.current_privacy_version,
@@ -499,7 +513,10 @@ async def register(
         password_hash=hash_password(data.password),
         full_name=data.full_name,
         company_name=data.company_name,
-        subscription_plan="basis",
+        # 2026-12 — kein Gratis-"basis" mehr: neue Konten starten
+        # "free" mit 14-Tage-Test (``TRIAL_DAYS``, Plan TRIAL_PLAN).
+        subscription_plan="free",
+        trial_ends_at=trial_end_for_new_account(),
         marketing_email_opt_in=data.marketing_optin,
         current_privacy_version=PRIVACY_POLICY_VERSION,
         current_terms_version=TERMS_VERSION,
@@ -1020,7 +1037,7 @@ async def refresh_consent(
 
 @router.get("/me/features")
 async def get_my_features(user: User = Depends(get_current_user)):
-    return get_feature_matrix(user.subscription_plan)
+    return get_feature_matrix(plan_status(user).plan)
 
 
 @router.get("/me/usage")
@@ -1039,7 +1056,7 @@ async def get_my_usage(
     if settings.beta_unlock_all_features:
         project_limit: int | None = BETA_PROJECT_LIMIT_SENTINEL
     else:
-        project_limit = 3 if user.subscription_plan == "basis" else None
+        project_limit = PROJECT_LIMITS.get(plan_status(user).plan)
     return {
         "project_count": project_count,
         "project_limit": project_limit,

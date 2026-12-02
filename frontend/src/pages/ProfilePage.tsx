@@ -32,6 +32,7 @@ import {
   logoPreviewUrl,
 } from "../api/auth";
 import type { AuditLogEntry, UserSessionSummary } from "../types/user";
+import { PLAN_LABELS } from "../types/user";
 
 // Must match DELETE_CONFIRMATION_PHRASE in backend/app/api/auth.py.
 const DELETE_PHRASE = "LÖSCHEN";
@@ -57,12 +58,6 @@ export function ProfilePage() {
     },
   });
 
-  const PLAN_LABELS: Record<string, string> = {
-    basis: "Basis",
-    pro: "Pro",
-    enterprise: "Enterprise",
-  };
-
   return (
     <div className="p-6 max-w-2xl space-y-6">
       <div className="mb-6 flex items-center gap-3">
@@ -79,7 +74,7 @@ export function ProfilePage() {
         <div>
           <label className="mb-1 block text-sm font-medium text-muted-foreground">Aktueller Plan</label>
           <span className="inline-block rounded-full bg-primary/10 px-3 py-1 text-sm font-medium text-primary">
-            {PLAN_LABELS[user?.subscription_plan ?? "basis"]}
+            {PLAN_LABELS[user?.subscription_plan ?? "free"]}
           </span>
         </div>
 

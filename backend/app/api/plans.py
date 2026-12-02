@@ -45,7 +45,7 @@ from app.schemas.plan import (
     PlanResponse,
 )
 from app.services import audit
-from app.subscriptions import require_feature
+from app.subscriptions import effective_plan, require_feature
 
 logger = logging.getLogger(__name__)
 
@@ -306,7 +306,7 @@ async def trigger_analysis(
         "filename=%s file_size=%s plan_type=%s",
         plan_id,
         user.id,
-        user.subscription_plan,
+        effective_plan(user),
         plan.analysis_status,
         plan.filename,
         plan.file_size_bytes,

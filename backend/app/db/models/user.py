@@ -1,7 +1,7 @@
 import uuid
-from datetime import datetime
+from datetime import date, datetime
 
-from sqlalchemy import String, Boolean, DateTime
+from sqlalchemy import String, Boolean, Date, DateTime
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.db.base import Base
@@ -23,7 +23,27 @@ class User(Base):
     # weiterhin nur Name+Email (Fallback-Logik im PDF-Header).
     role: Mapped[str | None] = mapped_column(String(100))
     logo_path: Mapped[str | None] = mapped_column(String(500))
-    subscription_plan: Mapped[str] = mapped_column(String(50), default="basis")
+    # 2026-12 — Plan, den Stripe (oder der Altbestand) gesetzt hat.
+    # Neue Konten starten mit "free" (vorher "basis" gratis). Welcher
+    # Plan WIRKLICH gilt, entscheidet ``subscriptions.plan_status``
+    # (Freischaltung von Hand / Stripe / Bestand / Test / free).
+    subscription_plan: Mapped[str] = mapped_column(
+        String(50), default="free", server_default="free"
+    )
+    # 2026-12 — Zugang ohne Stripe (Rechnung durch die GmbH).
+    # ``trial_ends_at``: Ende des 14-Tage-Tests (neue Konten).
+    # ``manual_plan`` + ``manual_paid_until`` (einschließlich): von
+    # Hand freigeschaltet; ``manual_plan_note`` z. B. Rechnungsnummer.
+    # Nach Ablauf setzt der Nachtlauf ``manual_plan`` auf NULL und
+    # schreibt einen Audit-Eintrag; das Datum bleibt zur Ansicht.
+    trial_ends_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+    manual_plan: Mapped[str | None] = mapped_column(String(50), nullable=True)
+    manual_paid_until: Mapped[date | None] = mapped_column(Date, nullable=True)
+    manual_plan_note: Mapped[str | None] = mapped_column(
+        String(255), nullable=True
+    )
     stripe_customer_id: Mapped[str | None] = mapped_column(String(255))
     stripe_subscription_id: Mapped[str | None] = mapped_column(String(255))
     # DSGVO-compliant opt-in for marketing email. Defaults to False so

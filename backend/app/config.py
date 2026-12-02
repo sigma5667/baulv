@@ -83,6 +83,11 @@ class Settings(BaseSettings):
     # feature matrix from /auth/me/features instead.
     beta_unlock_all_features: bool = False
 
+    # 2026-12 — Testzeitraum für NEUE Konten (Tage voller Zugang, Plan
+    # ``subscriptions.TRIAL_PLAN``). Danach gilt "free", bis bezahlt
+    # bzw. von Hand freigeschaltet wird. 0 = kein Test.
+    trial_days: int = 14
+
     # v24.4.6 — Two-Pass-Plananalyse-Diagnose. Während der Beta-Phase
     # ``DEBUG_SAVE_CROPS=true`` in Railway setzen, damit jede Seite
     # ihre Render-Zwischenstufen als JPEG unter

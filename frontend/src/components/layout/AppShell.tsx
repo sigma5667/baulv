@@ -13,10 +13,12 @@ import {
   KeyRound,
   ShieldCheck,
   BarChart3,
+  Users,
 } from "lucide-react";
 import { useAuth } from "../../hooks/useAuth";
 import { BetaUnlockBanner } from "../BetaUnlockBanner";
 import { EmailVerifyBanner } from "../EmailVerifyBanner";
+import { TrialBanner } from "../TrialBanner";
 import { ConsentRefreshGate } from "../auth/ConsentRefreshModal";
 import { Footer } from "./Footer";
 
@@ -152,6 +154,19 @@ export function AppShell({ children }: { children: ReactNode }) {
               {sidebarOpen && <span>Admin-Analytics</span>}
             </Link>
           )}
+          {user?.is_admin && (
+            <Link
+              to="/app/admin/kunden"
+              className={`flex items-center gap-3 rounded-md px-3 py-2 text-sm font-medium transition-colors ${
+                location.pathname === "/app/admin/kunden"
+                  ? "bg-primary/10 text-primary"
+                  : "text-muted-foreground hover:bg-accent hover:text-foreground"
+              }`}
+            >
+              <Users className="h-4 w-4 shrink-0" />
+              {sidebarOpen && <span>Admin-Kunden</span>}
+            </Link>
+          )}
           <Link
             to="/app/subscription"
             className={`flex items-center gap-3 rounded-md px-3 py-2 text-sm font-medium transition-colors ${
@@ -182,6 +197,7 @@ export function AppShell({ children }: { children: ReactNode }) {
       {/* Main content */}
       <main className="flex flex-1 flex-col overflow-auto">
         <EmailVerifyBanner />
+        <TrialBanner />
         <div className="flex-1">{children}</div>
         {/* Footer with legal links — visible inside the authenticated app too */}
         <Footer />
