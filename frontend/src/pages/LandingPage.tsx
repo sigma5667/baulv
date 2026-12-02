@@ -748,6 +748,11 @@ export function LandingPage() {
                       Die KI liest den Plan. Gerechnet wird nach festen BauLV-Regeln, reproduzierbar:
                       Rohmaß und jede Öffnung stehen als eigene Zeile im Nachweis der Position.
                     </p>
+                    {/* 2026-12 — echte Wandberechnung aus der App (Umzug-Test,
+                        EP-05): Balkone grau "nicht gewertet", Faktor je Raum. */}
+                    <figure className="inapp">
+                      <img src="/landing/wand.webp" width={1568} height={538} loading="lazy" alt="Wandberechnung in BauLV: Balkone grau als nicht gewertet markiert, Faktor je Raum" />
+                    </figure>
                   </div>
                 </div>
               </div>
