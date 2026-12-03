@@ -197,11 +197,11 @@ def test_untrusted_textlayer_changes_nothing():
 
 
 def test_read_page_textlayer_flags_invisible_ocr_layer():
-    fitz = pytest.importorskip("fitz")
+    pymupdf = pytest.importorskip("pymupdf")
     from app.plan_analysis.textlayer_areas import read_page_textlayer
 
     def _doc(render_mode):
-        doc = fitz.open()
+        doc = pymupdf.open()
         page = doc.new_page(width=600, height=400)
         for i, (name, area) in enumerate([("BAD", "4,30"), ("WC", "2,10"), ("DIELE", "3,65")]):
             page.insert_text((50 + i * 150, 50), name, fontsize=9, render_mode=render_mode)

@@ -139,7 +139,7 @@ async def _run(pdf_path: Path, only_page: int | None) -> int:
     print(f"DEBUG_SAVE_CROPS: {settings.debug_save_crops}")
     print()
 
-    import fitz  # PyMuPDF — late import (file load may fail under restrictive policies)
+    import pymupdf  # PyMuPDF — late import (file load may fail under restrictive policies)
 
     fitz_executor = concurrent.futures.ThreadPoolExecutor(
         max_workers=1, thread_name_prefix=f"fitz-{plan_id}"
@@ -147,7 +147,7 @@ async def _run(pdf_path: Path, only_page: int | None) -> int:
     loop = asyncio.get_event_loop()
     doc = None
     try:
-        doc = await loop.run_in_executor(fitz_executor, fitz.open, str(pdf_path))
+        doc = await loop.run_in_executor(fitz_executor, pymupdf.open, str(pdf_path))
         rendered_pages, render_errors = await loop.run_in_executor(
             fitz_executor, _render_all_pages, doc,
         )

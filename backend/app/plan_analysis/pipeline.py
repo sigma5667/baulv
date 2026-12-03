@@ -350,7 +350,7 @@ async def analyze_plan(plan_id: UUID, db: AsyncSession, progress=None) -> dict:
         #   * ``FileNotFoundError`` — disk-state mismatch (Railway
         #     ephemeral storage, manual delete). Map to a clear
         #     "re-upload" message.
-        #   * ``fitz.FileDataError`` — PDF body is structurally
+        #   * ``pymupdf.FileDataError`` — PDF body is structurally
         #     unparseable. Modern PyMuPDF subclasses this from
         #     RuntimeError, older from a base type. Map to "PDF
         #     nicht öffenbar".
@@ -366,9 +366,9 @@ async def analyze_plan(plan_id: UUID, db: AsyncSession, progress=None) -> dict:
         # list (not as exceptions) so one unrenderable page doesn't
         # abort the whole upload.
         try:
-            import fitz  # PyMuPDF
+            import pymupdf  # PyMuPDF
             doc = await loop.run_in_executor(
-                fitz_executor, fitz.open, plan.file_path
+                fitz_executor, pymupdf.open, plan.file_path
             )
             rendered_pages, render_errors = await loop.run_in_executor(
                 fitz_executor, _render_all_pages, doc
@@ -830,7 +830,7 @@ def _render_page_for_vision(
          ``PlanAnalysisError`` whose message tells the user how to
          recover (split the PDF or export at lower DPI).
 
-    Why ``alpha=False, colorspace=fitz.csRGB``
+    Why ``alpha=False, colorspace=pymupdf.csRGB``
     ------------------------------------------
     JPEG cannot encode RGBA. PyMuPDF's ``get_pixmap()`` defaults to
     ``alpha=False``, but PDFs with transparency layers (watermarks,
@@ -842,7 +842,7 @@ def _render_page_for_vision(
 
     Returns ``(image_bytes, mime_type)``.
     """
-    import fitz  # PyMuPDF
+    import pymupdf  # PyMuPDF
 
     # Track the first attempted render so the resize-event log line
     # can name what we *started* with vs what we ended up shipping.
@@ -850,7 +850,7 @@ def _render_page_for_vision(
     last_exception: Exception | None = None
 
     for dpi in _VISION_DPI_LADDER:
-        mat = fitz.Matrix(dpi / 72, dpi / 72)
+        mat = pymupdf.Matrix(dpi / 72, dpi / 72)
 
         # Pixmap acquisition is its own failure surface. If
         # ``get_pixmap`` raises (corrupt page object, memory
@@ -861,7 +861,7 @@ def _render_page_for_vision(
             pix = page.get_pixmap(
                 matrix=mat,
                 alpha=False,
-                colorspace=fitz.csRGB,
+                colorspace=pymupdf.csRGB,
             )
         except Exception as exc:  # noqa: BLE001 — defensive
             logger.exception(
@@ -981,7 +981,7 @@ def _render_all_pages(
     das PDF nur EINMAL öffnen muss. PyMuPDF-Doc-Objekte sind nicht
     thread-safe; ein einziges Doc + ein dedicated single-thread-executor
     schließt jedes Cross-Thread-Risiko aus, das zwei separate
-    ``fitz.open()``-Calls auf dieselbe Datei hätten.
+    ``pymupdf.open()``-Calls auf dieselbe Datei hätten.
 
     Returns ``(rendered_pages, render_errors)``:
 
@@ -1055,13 +1055,13 @@ def _pdf_to_images(
     native exception type — the caller maps them to "PDF nicht
     öffenbar". Per-page render-errors do NOT propagate.
     """
-    import fitz  # PyMuPDF
+    import pymupdf  # PyMuPDF
 
     # The open call is its own failure surface. We deliberately do
     # NOT swallow exceptions here — the caller's "PDF nicht öffenbar"
     # handler owns that path. If we caught and re-raised something
     # else, that handler couldn't tell open-error from render-error.
-    doc = fitz.open(file_path)
+    doc = pymupdf.open(file_path)
     try:
         return _render_all_pages(doc)
     finally:
@@ -1320,17 +1320,17 @@ def _render_page_long_edge_jpeg(
 
     Muss im fitz-Executor laufen (Doc-Access).
     """
-    import fitz  # PyMuPDF
+    import pymupdf  # PyMuPDF
 
     page = doc[page_number - 1]
     page_w_pts = float(page.rect.width)
     page_h_pts = float(page.rect.height)
     long_edge_pts = max(page_w_pts, page_h_pts)
-    # ``scale`` ist der Faktor pt→pixel. fitz.Matrix nimmt sx/sy
+    # ``scale`` ist der Faktor pt→pixel. pymupdf.Matrix nimmt sx/sy
     # separat, beides identisch hier (uniform scaling).
     scale = long_edge_px / long_edge_pts
-    mat = fitz.Matrix(scale, scale)
-    pix = page.get_pixmap(matrix=mat, alpha=False, colorspace=fitz.csRGB)
+    mat = pymupdf.Matrix(scale, scale)
+    pix = page.get_pixmap(matrix=mat, alpha=False, colorspace=pymupdf.csRGB)
     jpeg_bytes = pix.tobytes("jpeg", jpg_quality=_VISION_JPEG_QUALITY)
     return jpeg_bytes, pix.width, pix.height
 
@@ -1341,21 +1341,21 @@ def _render_page_clip_jpeg(
     """Render only ``clip_rect`` of the page at ``dpi``.
 
     Liefert ``(jpeg_bytes, width_px, height_px)``. clip_rect ist eine
-    ``fitz.Rect`` in PDF-Punkten. PyMuPDF rendert nur den Clip; das
+    ``pymupdf.Rect`` in PDF-Punkten. PyMuPDF rendert nur den Clip; das
     Vollbild muss nicht zwischengelagert werden, was bei A0/A1-Plänen
     relevant Memory spart.
 
     Muss im fitz-Executor laufen.
     """
-    import fitz  # PyMuPDF
+    import pymupdf  # PyMuPDF
 
     page = doc[page_number - 1]
-    mat = fitz.Matrix(dpi / 72, dpi / 72)
+    mat = pymupdf.Matrix(dpi / 72, dpi / 72)
     pix = page.get_pixmap(
         matrix=mat,
         clip=clip_rect,
         alpha=False,
-        colorspace=fitz.csRGB,
+        colorspace=pymupdf.csRGB,
     )
     jpeg_bytes = pix.tobytes("jpeg", jpg_quality=_VISION_JPEG_QUALITY)
     return jpeg_bytes, pix.width, pix.height
@@ -1538,7 +1538,7 @@ def _compute_clip_rect_tuple(
     Bewusst als Tuple-Rückgabe und ohne fitz-Abhängigkeit: macht die
     Skalierungs- und Padding-Mathe unit-testbar, ohne dass die
     pymupdf-DLL geladen werden muss (Windows-AppLocker-freundlich).
-    Der fitz.Rect-Konstruktor sitzt im dünnen Wrapper darunter.
+    Der pymupdf.Rect-Konstruktor sitzt im dünnen Wrapper darunter.
     """
     x_px = float(bbox_px["x"])
     y_px = float(bbox_px["y"])
@@ -1564,11 +1564,11 @@ def _bbox_to_pdf_rect(
     pdf_width_pts: float, pdf_height_pts: float,
     padding_frac: float = _BBOX_PADDING_FRAC,
 ):
-    """Thin wrapper: liefert eine ``fitz.Rect`` aus den
+    """Thin wrapper: liefert eine ``pymupdf.Rect`` aus den
     ``_compute_clip_rect_tuple``-Math-Koords, für die Verwendung in
     fitz-APIs (``page.get_pixmap(clip=...)``).
     """
-    import fitz  # PyMuPDF
+    import pymupdf  # PyMuPDF
 
     x0, y0, x1, y1 = _compute_clip_rect_tuple(
         bbox_px,
@@ -1578,7 +1578,7 @@ def _bbox_to_pdf_rect(
         pdf_height_pts=pdf_height_pts,
         padding_frac=padding_frac,
     )
-    return fitz.Rect(x0, y0, x1, y1)
+    return pymupdf.Rect(x0, y0, x1, y1)
 
 
 def _resize_long_edge_pillow(

@@ -382,7 +382,7 @@ def test_compute_clip_rect_padding_clamps_to_far_edge():
 
 def _rect(width: float, height: float):
     """Duck-type stub: ein Objekt mit .width und .height, wie
-    fitz.Rect.width / .height — alles, was ``_should_tile`` liest."""
+    pymupdf.Rect.width / .height — alles, was ``_should_tile`` liest."""
     from types import SimpleNamespace
 
     return SimpleNamespace(width=width, height=height)

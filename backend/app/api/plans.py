@@ -226,9 +226,9 @@ async def upload_plan(
     # falls back to its existing graceful path.
     extracted_page_count: int | None = None
     try:
-        import fitz  # PyMuPDF — same lib used by the analysis pipeline
+        import pymupdf  # PyMuPDF — same lib used by the analysis pipeline
 
-        doc = fitz.open(str(file_path))
+        doc = pymupdf.open(str(file_path))
         try:
             extracted_page_count = doc.page_count
         finally:

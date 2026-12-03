@@ -64,9 +64,9 @@ def _make_pdf_bytes(num_pages: int = 3) -> bytes:
     trailer). Reusing fitz here means we don't have to ship a real
     PDF file in the test fixtures.
     """
-    import fitz  # PyMuPDF
+    import pymupdf  # PyMuPDF
 
-    doc = fitz.open()  # empty PDF
+    doc = pymupdf.open()  # empty PDF
     for _ in range(num_pages):
         doc.new_page()
     buf = io.BytesIO()
@@ -137,18 +137,18 @@ async def test_upload_persists_page_count(
 async def test_upload_with_fitz_failure_does_not_crash(
     db_session: AsyncSession, tmp_path
 ):
-    """If ``fitz.open`` raises, the upload still succeeds and
+    """If ``pymupdf.open`` raises, the upload still succeeds and
     ``page_count`` is NULL. The analysis step will recover later
     (the pipeline's own ``page_count`` write is the fallback)."""
     user, project = await _seed_user_and_project(db_session)
 
     # Pass a *valid* PDF (passes the magic-byte check) so we get to
-    # the fitz call site, then mock fitz.open to raise.
+    # the fitz call site, then mock pymupdf.open to raise.
     pdf_bytes = _make_pdf_bytes(num_pages=2)
     upload_file = _make_upload_file("broken.pdf", pdf_bytes)
 
     with patch("app.api.plans.settings") as mock_settings, patch(
-        "fitz.open"
+        "pymupdf.open"
     ) as mock_fitz_open:
         mock_settings.upload_path = Path(tmp_path)
         mock_settings.max_plan_file_mb = 25

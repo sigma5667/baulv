@@ -67,9 +67,9 @@ async def _seed_user_and_project(
 def _make_pdf_bytes() -> bytes:
     """Tiny valid PDF — a single empty page is enough for the upload
     path; we don't actually run the analyse pipeline against this."""
-    import fitz
+    import pymupdf
 
-    doc = fitz.open()
+    doc = pymupdf.open()
     doc.new_page()
     buf = io.BytesIO()
     doc.save(buf)

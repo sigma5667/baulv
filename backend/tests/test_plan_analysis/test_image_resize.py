@@ -126,7 +126,7 @@ class _FakePage:
 def _stub_fitz_module(monkeypatch):
     """Avoid importing real PyMuPDF in the test process.
 
-    ``_render_page_for_vision`` does ``import fitz`` for the
+    ``_render_page_for_vision`` does ``import pymupdf`` for the
     ``Matrix`` constructor and the ``csRGB`` colorspace constant.
     We provide a stub module with both so the test doesn't need
     PyMuPDF installed and we don't pay its import cost on every
@@ -138,7 +138,7 @@ def _stub_fitz_module(monkeypatch):
         Matrix=lambda a, b: ("matrix", a, b),
         csRGB="csRGB-sentinel",
     )
-    monkeypatch.setitem(sys.modules, "fitz", fake_fitz)
+    monkeypatch.setitem(sys.modules, "pymupdf", fake_fitz)
 
 
 # ---------------------------------------------------------------------------
@@ -496,7 +496,7 @@ def test_pdf_to_images_collects_per_page_errors_without_aborting(monkeypatch):
 
     # Stitch ``open`` onto our fake fitz module that the autouse
     # fixture already installed in sys.modules.
-    sys.modules["fitz"].open = lambda path: _StubDoc()
+    sys.modules["pymupdf"].open = lambda path: _StubDoc()
 
     rendered, errors = pipeline._pdf_to_images("dummy.pdf")
 
@@ -506,7 +506,7 @@ def test_pdf_to_images_collects_per_page_errors_without_aborting(monkeypatch):
 
 
 def test_pdf_to_images_propagates_open_failure(monkeypatch):
-    """``fitz.open`` raising RuntimeError must propagate — the
+    """``pymupdf.open`` raising RuntimeError must propagate — the
     caller's ``analyze_plan`` handler maps it to "PDF nicht
     öffenbar". This is the open-vs-render boundary the v23.1.3
     fix is built around: open-errors crash through, render-errors
@@ -516,7 +516,7 @@ def test_pdf_to_images_propagates_open_failure(monkeypatch):
     def _fail_open(path):
         raise RuntimeError("MuPDF: cannot recognize PDF format")
 
-    sys.modules["fitz"].open = _fail_open
+    sys.modules["pymupdf"].open = _fail_open
 
     with pytest.raises(RuntimeError, match="cannot recognize"):
         pipeline._pdf_to_images("corrupt.pdf")
