@@ -168,10 +168,10 @@ bekommt nichts. In den Backend-Logs taucht dann
 
 ### Erst-Setup pro Environment
 
-1. **Domain verifizieren** in der Resend-Konsole. Wir nutzen die
-   DKIM-signierte Subdomain ``send.baulv.at`` — Apex (``baulv.at``)
-   würde DMARC-Alignment brechen, solange wir dort keine separate
-   Verifikation eintragen.
+1. **Domain verifizieren** in der Resend-Konsole. Verifiziert ist
+   ``baulv.at`` (DKIM-Eintrag ``resend._domainkey.baulv.at``). Die
+   Subdomain ``send.baulv.at`` ist nur Resends Return-Path (SPF/MX für
+   Bounces) und gehört **nicht** in die Absenderadresse.
 
 2. **API-Key erzeugen** in Resend → Settings → API Keys. Scope auf
    "Sending access" reicht; "Full access" nicht nötig und vergrößert
@@ -182,7 +182,7 @@ bekommt nichts. In den Backend-Logs taucht dann
    | Variable | Beispiel-Wert | Erklärung |
    |----------|---------------|-----------|
    | ``RESEND_API_KEY`` | ``re_xxxxxxxxxxxxxxxxxxxx`` | Pflicht. Ohne = kein Mail-Versand. |
-   | ``RESEND_FROM_EMAIL`` | ``noreply@send.baulv.at`` | Default falls ungesetzt. Muss eine in Resend verifizierte Adresse sein. |
+   | ``RESEND_FROM_EMAIL`` | ``noreply@baulv.at`` | Default falls ungesetzt. Muss eine in Resend verifizierte Adresse sein. |
    | ``RESEND_FROM_NAME`` | ``BauLV`` | Default falls ungesetzt. Sichtbar im Posteingang. |
    | ``APP_BASE_URL`` | ``https://baulv.at`` | Public-facing-URL für den Link in der Mail. **Muss in Production HTTPS sein**, sonst geht der Token im Klartext über die Leitung. |
 

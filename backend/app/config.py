@@ -239,11 +239,11 @@ class Settings(BaseSettings):
     # itself never goes out. Production *must* set this; the
     # DEPLOY.md checklist enforces it.
     resend_api_key: str = ""
-    # The verified sender. ``send.baulv.at`` is the DKIM-signed
-    # subdomain so the SPF/DKIM/DMARC alignment passes. Bouncing
-    # this back to the apex (``baulv.at``) would break DMARC unless
-    # we also re-verify there.
-    resend_from_email: str = "noreply@send.baulv.at"
+    # The verified sender. ``baulv.at`` is the domain verified in
+    # Resend (DKIM: ``resend._domainkey.baulv.at``); ``send.baulv.at``
+    # is only Resend's return-path subdomain (SPF/MX for bounces) and
+    # must NOT be used in the From address.
+    resend_from_email: str = "noreply@baulv.at"
     # Friendly From-Name shown in the recipient's inbox. Kept short
     # so it doesn't get truncated on mobile clients.
     resend_from_name: str = "BauLV"
